@@ -1,0 +1,17 @@
+[package]
+name = "accounting-ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+quadrat-core.workspace = true
+quadrat-ui = { workspace = true, features = ["ssr"] }
+quadrat-mcp.workspace = true
+dioxus.workspace = true
+dioxus-ssr.workspace = true
+
+[lints]
+workspace = true

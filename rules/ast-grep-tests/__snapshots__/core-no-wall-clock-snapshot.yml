@@ -1,0 +1,14 @@
+id: core-no-wall-clock
+snapshots:
+  "fn bad_clock() {\n    let _ = SystemTime::now();\n}\n":
+    labels:
+    - source: SystemTime::now()
+      style: primary
+      start: 29
+      end: 46
+  "fn bad_instant() {\n    let _ = std::time::Instant::now();\n}\n":
+    labels:
+    - source: std::time::Instant::now()
+      style: primary
+      start: 31
+      end: 56

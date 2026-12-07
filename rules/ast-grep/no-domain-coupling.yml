@@ -1,0 +1,15 @@
+id: no-domain-coupling
+language: rust
+severity: error
+files:
+  - "crates/**/*.rs"
+ignores:
+  - "**/target/**"
+message: "Domain-specific crates (`willitude_*`, `desk_*`, `willy_*`, `rustledger_*`) must not be imported in `quadrat`."
+note: "Keep `quadrat` strictly domain-agnostic; domain projectors live in their own repositories."
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: "^(willitude|desk|willy|rustledger)_[a-z0-9_]*($|::)"
+    - kind: use_declaration
+      regex: "\\buse\\s+(?:::)?(willitude|desk|willy|rustledger)_[a-z0-9_]*\\b"

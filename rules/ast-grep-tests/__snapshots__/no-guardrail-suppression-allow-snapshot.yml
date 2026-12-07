@@ -1,0 +1,14 @@
+id: no-guardrail-suppression-allow
+snapshots:
+  "#[allow(clippy::unwrap_used)]\nfn cheat(x: Option<i32>) -> i32 {\n    x.unwrap()\n}\n":
+    labels:
+    - source: "#[allow(clippy::unwrap_used)]"
+      style: primary
+      start: 0
+      end: 29
+  "#[allow(dead_code)]\nfn orphan_helper() {}\n":
+    labels:
+    - source: "#[allow(dead_code)]"
+      style: primary
+      start: 0
+      end: 19

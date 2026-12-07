@@ -1,0 +1,74 @@
+id: no-guardrail-suppression-allow
+valid:
+  - |
+    #[allow(clippy::cast_precision_loss)]
+    fn to_f64(n: usize) -> f64 {
+        n as f64
+    }
+invalid:
+  - |
+    #[allow(clippy::unwrap_used)]
+    fn cheat(x: Option<i32>) -> i32 {
+        x.unwrap()
+    }
+  - |
+    #[allow(dead_code)]
+    fn orphan_helper() {}
+---
+id: core-no-io-or-network
+valid:
+  - |
+    use std::collections::BTreeMap;
+    fn count(items: &[u64]) -> usize {
+        items.len()
+    }
+invalid:
+  - |
+    use std::fs;
+  - |
+    fn read_env() {
+        let _ = std::env::var("HOME");
+    }
+---
+id: core-no-nondeterministic-hash
+valid:
+  - |
+    use std::collections::BTreeMap;
+    fn make_map() -> BTreeMap<String, f64> {
+        BTreeMap::new()
+    }
+invalid:
+  - |
+    fn bad_map() {
+        let mut m: HashMap<String, f64> = HashMap::new();
+    }
+---
+id: core-no-wall-clock
+valid:
+  - |
+    fn age(now_secs: u64, at_secs: u64) -> u64 {
+        now_secs.saturating_sub(at_secs)
+    }
+invalid:
+  - |
+    fn bad_clock() {
+        let _ = SystemTime::now();
+    }
+  - |
+    fn bad_instant() {
+        let _ = std::time::Instant::now();
+    }
+---
+id: no-domain-coupling
+valid:
+  - |
+    use quadrat_core::ChartModel;
+invalid:
+  - |
+    use willitude_core::units::TimestampNs;
+  - |
+    use desk_core::DeskModel;
+  - |
+    use willy_core::Ledger;
+  - |
+    use rustledger_core::Amount;

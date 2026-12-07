@@ -1,0 +1,15 @@
+id: core-no-wall-clock
+language: rust
+severity: error
+files:
+  - "crates/quadrat-core/**/*.rs"
+ignores:
+  - "**/target/**"
+message: "Wall-clock time is forbidden inside `quadrat-core`."
+note: "Pass `now_secs` explicitly to pure functions such as `clock::format_age`."
+rule:
+  any:
+    - pattern: SystemTime::now()
+    - pattern: std::time::SystemTime::now()
+    - pattern: Instant::now()
+    - pattern: std::time::Instant::now()

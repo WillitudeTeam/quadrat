@@ -1,0 +1,26 @@
+id: no-domain-coupling
+snapshots:
+  "use desk_core::DeskModel;\n":
+    labels:
+    - source: use desk_core::DeskModel;
+      style: primary
+      start: 0
+      end: 25
+  "use rustledger_core::Amount;\n":
+    labels:
+    - source: use rustledger_core::Amount;
+      style: primary
+      start: 0
+      end: 28
+  "use willitude_core::units::TimestampNs;\n":
+    labels:
+    - source: use willitude_core::units::TimestampNs;
+      style: primary
+      start: 0
+      end: 39
+  "use willy_core::Ledger;\n":
+    labels:
+    - source: use willy_core::Ledger;
+      style: primary
+      start: 0
+      end: 23

@@ -1,0 +1,8 @@
+id: core-no-nondeterministic-hash
+snapshots:
+  "fn bad_map() {\n    let mut m: HashMap<String, f64> = HashMap::new();\n}\n":
+    labels:
+    - source: HashMap
+      style: primary
+      start: 30
+      end: 37

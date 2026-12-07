@@ -1,0 +1,15 @@
+id: core-no-nondeterministic-hash
+language: rust
+severity: error
+files:
+  - "crates/quadrat-core/**/*.rs"
+ignores:
+  - "**/target/**"
+message: "Non-deterministic `HashMap` / `HashSet` collections are forbidden inside `quadrat-core`."
+note: "Use `Vec`, `BTreeMap`, or `BTreeSet` so chart and space outputs are deterministic across runs."
+rule:
+  any:
+    - kind: type_identifier
+      regex: "^(HashMap|HashSet)$"
+    - kind: identifier
+      regex: "^(HashMap|HashSet)$"

@@ -1,0 +1,15 @@
+id: no-guardrail-suppression-allow
+language: rust
+severity: error
+files:
+  - "**/*.rs"
+ignores:
+  - "**/target/**"
+message: "Suppressing safety or dead-code lints via `#[allow(...)]` is prohibited."
+note: "Fix the underlying `Result`/`Option` handling, remove dead code, or satisfy `#[must_use]` instead of adding `#[allow(...)]`."
+rule:
+  any:
+    - kind: attribute_item
+      regex: "^#\\[allow\\([^\\)]*\\b(unwrap_used|expect_used|dead_code|unused_must_use|unsafe_code|todo|unimplemented|dbg_macro)\\b"
+    - kind: inner_attribute_item
+      regex: "^#!\\[allow\\([^\\)]*\\b(unwrap_used|expect_used|dead_code|unused_must_use|unsafe_code|todo|unimplemented|dbg_macro)\\b"

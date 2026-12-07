@@ -1,0 +1,15 @@
+id: core-no-io-or-network
+language: rust
+severity: error
+files:
+  - "crates/quadrat-core/**/*.rs"
+ignores:
+  - "**/target/**"
+message: "Filesystem, environment, process, async runtime, and network I/O are forbidden inside `quadrat-core`."
+note: "Keep `quadrat-core` strictly pure over in-memory chart and space models."
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: "^(std::(fs|env|net|process)|fs|env|net|process|ureq|tokio)($|::)"
+    - kind: use_declaration
+      regex: "\\b(std::(fs|env|net|process)|ureq|tokio)\\b"

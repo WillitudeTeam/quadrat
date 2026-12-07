@@ -1,0 +1,101 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint-workflows:
+    name: actionlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint (pinned SHA-256)
+        run: |
+          curl -sSfL "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" -o /tmp/actionlint.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          sudo install -m 0755 /tmp/actionlint /usr/local/bin/actionlint
+          rm -f /tmp/actionlint.tar.gz /tmp/actionlint
+
+      - name: Lint GitHub Actions workflows
+        run: actionlint
+
+  verify:
+    name: verify (${{ matrix.toolchain }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.97", "stable"]
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: ${{ matrix.toolchain }}
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          prefix-key: "v1-quadrat-rust-${{ matrix.toolchain }}"
+      - name: Install Rust dependency guardrails
+        if: matrix.toolchain == 'stable'
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2
+        with:
+          tool: cargo-machete,cargo-deny
+      - name: Install ast-grep (pinned SHA-256)
+        if: matrix.toolchain == 'stable'
+        run: |
+          curl -sSfL --retry 5 --retry-delay 2 --retry-all-errors "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip" -o /tmp/ast-grep.zip
+          echo "22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47  /tmp/ast-grep.zip" | sha256sum -c -
+          unzip -oq /tmp/ast-grep.zip -d /tmp/ast-grep-bin
+          sudo install -m 0755 /tmp/ast-grep-bin/ast-grep /usr/local/bin/ast-grep
+          sudo install -m 0755 /tmp/ast-grep-bin/sg /usr/local/bin/sg
+          rm -rf /tmp/ast-grep.zip /tmp/ast-grep-bin
+      - name: Verify ast-grep rule tests & scan workspace crates
+        if: matrix.toolchain == 'stable'
+        run: |
+          ast-grep test -c sgconfig.yml
+          ast-grep scan --error -c sgconfig.yml crates
+      - name: Enforce neutrality (dependency graph & forbidden vocabulary)
+        run: python3 scripts/check-neutrality.py
+      - name: Check unused & banned dependencies
+        if: matrix.toolchain == 'stable'
+        run: |
+          cargo machete .
+          cargo deny check bans licenses sources advisories
+      - name: Check formatting
+        if: matrix.toolchain == 'stable'
+        run: cargo fmt --all -- --check
+      - name: Check wasm32-unknown-unknown target (no-default-features)
+        run: cargo check -p quadrat-core -p quadrat-ui -p quadrat-mcp --target wasm32-unknown-unknown --no-default-features
+      - name: Run strict clippy (no-default, default, and all features)
+        run: |
+          cargo clippy --workspace --no-default-features --all-targets -- -D warnings
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --workspace --all-features --all-targets -- -D warnings
+      - name: Run workspace tests & domain examples (no-default, default, and all features)
+        run: |
+          cargo test --workspace --no-default-features
+          cargo test --workspace
+          cargo test --workspace --all-features
+          cargo run -p quant-board
+          cargo run -p accounting-ledger
