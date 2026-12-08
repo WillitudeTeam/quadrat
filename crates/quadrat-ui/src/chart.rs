@@ -78,7 +78,7 @@ pub const CHART_CSS: &str = r#"
   position: relative;
   box-sizing: border-box;
   padding: 10px 12px 12px;
-  border: 1px solid color-mix(in srgb, var(--w-accent-border) 62%, var(--w-border-strong));
+  border: 1px solid var(--w-accent-border);
   background: color-mix(in srgb, var(--w-surface-1) 94%, var(--w-accent-wash));
 }
 
@@ -92,9 +92,26 @@ pub const CHART_CSS: &str = r#"
   max-width: 104px;
 }
 
-.w-chart-at[data-unfolded="true"] .w-chart-mark {
-  outline: 1.5px solid var(--w-accent-border);
+/* A miniature-chart mark already owns a 1px frame: unfolding illuminates that singular border
+   rather than stacking concentric outlines around it. */
+.w-chart-at[data-unfolded="true"] .w-chart-mark[data-shape="chart"] {
+  border-color: var(--w-accent-border);
+  background: color-mix(in srgb, var(--w-accent-wash) 55%, transparent);
+}
+
+/* Non-chart unfolded marks get a single 1px aperture frame; when ZOOM_LINES_JS draws the
+   matching SVG source frame, defer to the SVG stroke so no two borders ever collide. */
+.w-chart-at[data-unfolded="true"] .w-chart-mark:not([data-shape="chart"]) {
+  outline: 1px solid var(--w-accent-border);
   outline-offset: 2px;
+}
+
+.w-chart-at[data-on="amount"][data-unfolded="true"] .w-chart-mark:not([data-shape="chart"]) {
+  outline-offset: 0;
+}
+
+.w-space[data-zoom-active="true"] .w-chart-at[data-unfolded="true"] .w-chart-mark:not([data-shape="chart"]) {
+  outline: none;
 }
 
 .w-space[data-kept-whole="true"],
@@ -878,15 +895,16 @@ pub const CHART_CSS: &str = r#"
   color: var(--w-fail-dot);
 }
 
-/* The cell of a point the desk is fixed at or unfolded from is marked. */
+/* The cell of a point the desk is fixed at or unfolded from is marked with a wash rather than
+   an inset border that would double against the table's gridlines and axis stroke. */
 .w-chart-cell:has(> .w-chart-at[data-open="true"]),
 .w-chart-cell:has(> .w-chart-at[data-unfolded="true"]) {
-  box-shadow: inset 0 0 0 1px var(--w-border-strong);
+  background: color-mix(in srgb, var(--w-accent-wash) 40%, transparent);
 }
 
 /* The point the desk is fixed at is marked for as long as it is. Unfolded points highlight
-   their small mark square directly so the optical zoom rays leave cleanly from the square. */
-.w-chart-at[data-open="true"] > .w-chart-press {
+   their mark aperture directly so no outer button outline stacks over it. */
+.w-chart-at[data-open="true"]:not([data-unfolded="true"]) > .w-chart-press {
   outline: 1px solid var(--w-accent-border);
   outline-offset: 3px;
 }
@@ -2776,5 +2794,24 @@ mod tests {
         assert!(html.contains("data-peek-leaf=\"true\""), "{html}");
         assert!(html.contains("role=\"button\""), "{html}");
         assert!(html.contains("tabindex=\"0\""), "{html}");
+    }
+
+    #[test]
+    fn unfolded_chart_marks_use_singular_border_without_concentric_outlines() {
+        assert!(
+            !CHART_CSS.contains(".w-chart-at[data-unfolded=\"true\"] .w-chart-mark {"),
+            "unfolded chart marks must not share an outer outline rule with non-chart marks"
+        );
+        assert!(
+            CHART_CSS.contains(
+                ".w-chart-at[data-unfolded=\"true\"] .w-chart-mark[data-shape=\"chart\"]"
+            )
+        );
+        assert!(CHART_CSS.contains(
+            ".w-space[data-zoom-active=\"true\"] .w-chart-at[data-unfolded=\"true\"] .w-chart-mark:not([data-shape=\"chart\"]) {\n  outline: none;\n}"
+        ));
+        assert!(CHART_CSS.contains(
+            ".w-chart-at[data-open=\"true\"]:not([data-unfolded=\"true\"]) > .w-chart-press"
+        ));
     }
 }

@@ -48,8 +48,9 @@ pub const ZOOM_LINES_CSS: &str = r#"
 
 .w-zoom-ray {
   stroke: var(--w-accent-border);
-  stroke-width: 1.25;
+  stroke-width: 1;
   stroke-opacity: 0.85;
+  stroke-linecap: round;
   fill: none;
   vector-effect: non-scaling-stroke;
 }
@@ -59,6 +60,7 @@ pub const ZOOM_LINES_CSS: &str = r#"
   stroke-width: 1;
   stroke-opacity: 0.55;
   stroke-dasharray: 3 2;
+  stroke-linejoin: miter;
   fill: none;
   vector-effect: non-scaling-stroke;
 }
@@ -66,8 +68,9 @@ pub const ZOOM_LINES_CSS: &str = r#"
 .w-zoom-src {
   fill: none;
   stroke: var(--w-accent-border);
-  stroke-width: 1.5;
-  stroke-opacity: 0.95;
+  stroke-width: 1;
+  stroke-opacity: 1;
+  vector-effect: non-scaling-stroke;
 }
 "#;
 
@@ -99,12 +102,14 @@ pub const ZOOM_LINES_JS: &str = r#"
     }
     const svgNs = 'http://www.w3.org/2000/svg';
     const escAttr = (val) => val.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const fmt = (n) => n.toFixed(2);
     const spaces = document.querySelectorAll('.w-space');
     for (const space of spaces) {
       let overlay = space.querySelector(':scope > svg.w-zoom-overlay');
       const rows = Array.from(space.querySelectorAll(':scope > .w-zoom-row[data-parent-mark]'));
       if (!rows.length) {
         if (overlay) overlay.remove();
+        space.removeAttribute('data-zoom-active');
         continue;
       }
       if (!overlay) {
@@ -120,9 +125,11 @@ pub const ZOOM_LINES_JS: &str = r#"
       overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
       overlay.textContent = '';
 
+      // `position: absolute; top: 0; left: 0` originates at `.w-space`'s padding box,
+      // inside its border (`clientLeft`, `clientTop`).
       const sRect = space.getBoundingClientRect();
-      const ox = sRect.left - space.scrollLeft;
-      const oy = sRect.top - space.scrollTop;
+      const ox = sRect.left + (space.clientLeft || 0) - (space.scrollLeft || 0);
+      const oy = sRect.top + (space.clientTop || 0) - (space.scrollTop || 0);
       const boxOf = (el) => {
         const r = el.getBoundingClientRect();
         return {
@@ -141,6 +148,7 @@ pub const ZOOM_LINES_JS: &str = r#"
         overlay.appendChild(node);
       };
 
+      let drewAny = false;
       for (const row of rows) {
         const pid = row.getAttribute('data-parent-mark');
         if (!pid) continue;
@@ -159,14 +167,6 @@ pub const ZOOM_LINES_JS: &str = r#"
         );
         if (!children.length) continue;
 
-        addEl('rect', {
-          x: (src.l - 1.5).toFixed(1),
-          y: (src.t - 1.5).toFixed(1),
-          width: (src.w + 3).toFixed(1),
-          height: (src.h + 3).toFixed(1),
-          class: 'w-zoom-src',
-        });
-
         const visualRows = [];
         for (const child of children) {
           const dst = boxOf(child);
@@ -180,38 +180,78 @@ pub const ZOOM_LINES_JS: &str = r#"
         }
         if (!visualRows.length) continue;
 
+        drewAny = true;
+        const isFramedChart = Boolean(srcEl.dataset && srcEl.dataset.shape === 'chart');
+        const isAmountBar = Boolean(atWrap && atWrap.dataset && atWrap.dataset.on === 'amount');
+        let srcL;
+        let srcR;
+        let srcT;
+        let srcB;
+        if (isFramedChart) {
+          srcL = src.l + 0.5;
+          srcR = src.r - 0.5;
+          srcT = src.t + 0.5;
+          srcB = src.b - 0.5;
+        } else {
+          const pad = isAmountBar ? 0 : 2;
+          srcL = src.l - pad - 0.5;
+          srcR = src.r + pad + 0.5;
+          srcT = src.t - pad - 0.5;
+          srcB = src.b + pad + 0.5;
+          addEl('rect', {
+            x: fmt(srcL),
+            y: fmt(srcT),
+            width: fmt(srcR - srcL),
+            height: fmt(srcB - srcT),
+            class: 'w-zoom-src',
+          });
+        }
+
         const firstRow = visualRows[0];
         const count = firstRow.length;
-        const sy = src.b + 1.5;
+        const spanW = srcR - srcL;
+        const sy = srcB;
         for (let i = 0; i < count; i++) {
           const dst = firstRow[i];
-          const ax1 = src.l - 1 + ((src.w + 2) * i) / count;
-          const ax2 = src.l - 1 + ((src.w + 2) * (i + 1)) / count;
-          const pts = `${ax1.toFixed(1)},${sy.toFixed(1)} ${ax2.toFixed(1)},${sy.toFixed(1)} ${dst.r.toFixed(1)},${dst.t.toFixed(1)} ${dst.l.toFixed(1)},${dst.t.toFixed(1)}`;
+          const dstL = dst.l + 0.5;
+          const dstR = dst.r - 0.5;
+          const dstT = dst.t + 0.5;
+          const ax1 = srcL + (spanW * i) / count;
+          const ax2 = srcL + (spanW * (i + 1)) / count;
+          const pts = `${fmt(ax1)},${fmt(sy)} ${fmt(ax2)},${fmt(sy)} ${fmt(dstR)},${fmt(dstT)} ${fmt(dstL)},${fmt(dstT)}`;
           addEl('polygon', { points: pts, class: 'w-zoom-beam' });
           addEl('line', {
-            x1: ax1.toFixed(1),
-            y1: sy.toFixed(1),
-            x2: dst.l.toFixed(1),
-            y2: dst.t.toFixed(1),
+            x1: fmt(ax1),
+            y1: fmt(sy),
+            x2: fmt(dstL),
+            y2: fmt(dstT),
             class: 'w-zoom-ray',
           });
           addEl('line', {
-            x1: ax2.toFixed(1),
-            y1: sy.toFixed(1),
-            x2: dst.r.toFixed(1),
-            y2: dst.t.toFixed(1),
+            x1: fmt(ax2),
+            y1: fmt(sy),
+            x2: fmt(dstR),
+            y2: fmt(dstT),
             class: 'w-zoom-ray',
           });
         }
 
         for (let rIdx = 1; rIdx < visualRows.length; rIdx++) {
-          const gutterX = Math.max(4, firstRow[0].l - 6);
+          const gutterX = Math.max(4, firstRow[0].l - 6) + 0.5;
           for (const dst of visualRows[rIdx]) {
-            const pathD = `M ${(src.l - 1).toFixed(1)} ${sy.toFixed(1)} L ${gutterX.toFixed(1)} ${sy.toFixed(1)} L ${gutterX.toFixed(1)} ${(dst.t + 6).toFixed(1)} L ${dst.l.toFixed(1)} ${(dst.t + 6).toFixed(1)}`;
+            const dstL = dst.l + 0.5;
+            const dstMidY = dst.t + 6.5;
+            const pathD = `M ${fmt(srcL)} ${fmt(sy)} L ${fmt(gutterX)} ${fmt(sy)} L ${fmt(gutterX)} ${fmt(dstMidY)} L ${fmt(dstL)} ${fmt(dstMidY)}`;
             addEl('path', { d: pathD, class: 'w-zoom-ray-soft' });
           }
         }
+      }
+
+      if (drewAny) {
+        space.setAttribute('data-zoom-active', 'true');
+      } else {
+        overlay.remove();
+        space.removeAttribute('data-zoom-active');
       }
     }
     if (mo) mo.takeRecords();
@@ -248,7 +288,7 @@ pub const ZOOM_LINES_JS: &str = r#"
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-open', 'data-parent-mark', 'class', 'hidden'],
+      attributeFilter: ['data-open', 'data-unfolded', 'data-parent-mark', 'class', 'hidden'],
     });
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(scheduleZoomLines).observe(document.body);
@@ -426,6 +466,203 @@ mod tests {
         assert!(
             !html.contains("</StYlE>"),
             "closing style sequence must be escaped: {html}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::*;
+
+    #[test]
+    fn zoom_lines_css_unifies_single_pixel_stroke_weights() {
+        assert!(
+            ZOOM_LINES_CSS
+                .contains(".w-zoom-ray {\n  stroke: var(--w-accent-border);\n  stroke-width: 1;")
+        );
+        assert!(ZOOM_LINES_CSS.contains("stroke-linecap: round;"));
+        assert!(ZOOM_LINES_CSS.contains(
+            ".w-zoom-src {\n  fill: none;\n  stroke: var(--w-accent-border);\n  stroke-width: 1;"
+        ));
+        assert!(!ZOOM_LINES_CSS.contains("stroke-width: 1.5"));
+        assert!(!ZOOM_LINES_CSS.contains("stroke-width: 1.25"));
+    }
+
+    #[test]
+    fn zoom_lines_js_aligns_to_padding_box_and_avoids_duplicate_chart_mark_rect() {
+        let harness = format!(
+            r#"
+const vm = require('node:vm');
+
+function makeNode(tag, opts = {{}}) {{
+  const node = {{
+    nodeType: 1,
+    tagName: tag.toUpperCase(),
+    attrs: {{ ...(opts.attrs || {{}}) }},
+    dataset: {{ ...(opts.dataset || {{}}) }},
+    children: opts.children || [],
+    rect: opts.rect || {{ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }},
+    clientLeft: opts.clientLeft || 0,
+    clientTop: opts.clientTop || 0,
+    scrollLeft: opts.scrollLeft || 0,
+    scrollTop: opts.scrollTop || 0,
+    clientWidth: opts.clientWidth || 0,
+    clientHeight: opts.clientHeight || 0,
+    scrollWidth: opts.scrollWidth || 0,
+    scrollHeight: opts.scrollHeight || 0,
+    classList: {{
+      contains: (c) => (node.attrs.class || '').split(/\s+/).includes(c),
+    }},
+    getAttribute(k) {{ return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }},
+    setAttribute(k, v) {{ this.attrs[k] = String(v); }},
+    removeAttribute(k) {{ delete this.attrs[k]; }},
+    appendChild(c) {{ this.children.push(c); return c; }},
+    remove() {{ this._removed = true; }},
+    set textContent(v) {{ if (v === '') this.children = []; }},
+    getBoundingClientRect() {{ return this.rect; }},
+    closest(sel) {{ return opts.closest ? opts.closest(sel) : null; }},
+    querySelector(sel) {{ return opts.querySelector ? opts.querySelector(sel) : null; }},
+    querySelectorAll(sel) {{ return opts.querySelectorAll ? opts.querySelectorAll(sel) : []; }},
+  }};
+  return node;
+}}
+
+function runCase(shape, onKind) {{
+  const overlayHolder = {{ node: null }};
+  const srcMark = makeNode('span', {{
+    dataset: {{ shape }},
+    rect: {{ left: 111, right: 120, top: 61, bottom: 73, width: 9, height: 12 }},
+  }});
+  const atWrap = makeNode('span', {{
+    dataset: {{ on: onKind }},
+    querySelector: (sel) => (sel === '.w-chart-mark' ? srcMark : null),
+  }});
+  const holder = makeNode('button', {{
+    closest: (sel) => (sel === '.w-chart-at' ? atWrap : null),
+    querySelector: (sel) => (sel === '.w-chart-mark' ? srcMark : null),
+  }});
+  const child = makeNode('section', {{
+    rect: {{ left: 25, right: 325, top: 111, bottom: 211, width: 300, height: 100 }},
+  }});
+  const row = makeNode('div', {{
+    attrs: {{ 'data-parent-mark': 'm1' }},
+    querySelectorAll: (sel) => (sel.includes('data-unfolded-child') ? [child] : []),
+  }});
+  // Space sits at border-box (10, 10) with a 1px border (clientLeft=1, clientTop=1),
+  // so its padding-box origin is (11, 11).
+  const space = makeNode('div', {{
+    rect: {{ left: 10, right: 412, top: 10, bottom: 262, width: 402, height: 252 }},
+    clientLeft: 1,
+    clientTop: 1,
+    clientWidth: 400,
+    clientHeight: 250,
+    scrollWidth: 400,
+    scrollHeight: 250,
+    querySelector: (sel) => {{
+      if (sel === ':scope > svg.w-zoom-overlay') return overlayHolder.node;
+      if (sel.includes('m1')) return holder;
+      return null;
+    }},
+    querySelectorAll: (sel) => (sel.includes('.w-zoom-row') ? [row] : []),
+  }});
+  space.appendChild = (node) => {{
+    overlayHolder.node = node;
+    return node;
+  }};
+
+  const sandbox = {{
+    window: null,
+    document: {{
+      readyState: 'complete',
+      body: space,
+      querySelectorAll: (sel) => (sel === '.w-space' ? [space] : []),
+      createElementNS: (_ns, tag) => makeNode(tag),
+      addEventListener() {{}},
+    }},
+    MutationObserver: class {{ observe() {{}} takeRecords() {{ return []; }} }},
+    ResizeObserver: class {{ observe() {{}} }},
+    setTimeout() {{ return 0; }},
+    clearTimeout() {{}},
+    requestAnimationFrame: null,
+    cancelAnimationFrame() {{}},
+    Array,
+    Object,
+    Math,
+    String,
+    Boolean,
+  }};
+  sandbox.window = {{ addEventListener() {{}} }};
+  vm.runInNewContext({ZOOM_LINES_JS:?}, sandbox);
+  const shapes = overlayHolder.node.children.map((c) => ({{ tag: c.tagName, attrs: c.attrs }}));
+  return {{ zoomActive: space.getAttribute('data-zoom-active'), shapes }};
+}}
+
+const chartCase = runCase('chart', 'band');
+const filledCase = runCase('filled', 'band');
+process.stdout.write(JSON.stringify({{ chartCase, filledCase }}));
+"#
+        );
+        let Ok(output) = std::process::Command::new("node")
+            .arg("-e")
+            .arg(&harness)
+            .output()
+        else {
+            panic!("node must be available to verify ZOOM_LINES_JS geometry");
+        };
+        assert!(
+            output.status.success(),
+            "node zoom geometry harness failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // Padding-box origin is (11, 11):
+        // - srcMark (111..120, 61..73) -> local (100..109, 50..62), 1px border centerlines:
+        //   srcL = 100.50, srcR = 108.50, srcB = 61.50
+        // - child (25..325, 111..211) -> local (14..314, 100..200), 1px border centerlines:
+        //   dstL = 14.50, dstR = 313.50, dstT = 100.50
+        assert!(
+            stdout.contains(r#""zoomActive":"true""#),
+            "expected data-zoom-active on space: {stdout}"
+        );
+        // Chart-shaped mark must NOT emit a duplicate SVG rect.w-zoom-src around its 1px CSS border.
+        let Some((chart_part, filled_part)) = stdout.split_once(r#","filledCase":"#) else {
+            panic!("unexpected harness output: {stdout}");
+        };
+        assert!(
+            !chart_part.contains("w-zoom-src"),
+            "chart-shaped mark must not draw a duplicate SVG source rect: {chart_part}"
+        );
+        assert!(
+            chart_part.contains(
+                r#"{"tag":"LINE","attrs":{"x1":"100.50","y1":"61.50","x2":"14.50","y2":"100.50","class":"w-zoom-ray"}}"#
+            ),
+            "left ray must depart from exact bottom-left border centerline: {chart_part}"
+        );
+        assert!(
+            chart_part.contains(
+                r#"{"tag":"LINE","attrs":{"x1":"108.50","y1":"61.50","x2":"313.50","y2":"100.50","class":"w-zoom-ray"}}"#
+            ),
+            "right ray must depart from exact bottom-right border centerline: {chart_part}"
+        );
+        // Non-chart mark emits a single 1px SVG aperture rect whose bottom corners match its rays.
+        // pad=2 -> x=97.50, y=47.50, w=14.00 (right=111.50), h=17.00 (bottom=64.50).
+        assert!(
+            filled_part.contains(
+                r#"{"tag":"RECT","attrs":{"x":"97.50","y":"47.50","width":"14.00","height":"17.00","class":"w-zoom-src"}}"#
+            ),
+            "non-chart mark must emit exact 1px SVG source rect: {filled_part}"
+        );
+        assert!(
+            filled_part.contains(
+                r#"{"tag":"LINE","attrs":{"x1":"97.50","y1":"64.50","x2":"14.50","y2":"100.50","class":"w-zoom-ray"}}"#
+            ),
+            "non-chart left ray must share exact rect corner: {filled_part}"
+        );
+        assert!(
+            filled_part.contains(
+                r#"{"tag":"LINE","attrs":{"x1":"111.50","y1":"64.50","x2":"313.50","y2":"100.50","class":"w-zoom-ray"}}"#
+            ),
+            "non-chart right ray must share exact rect corner: {filled_part}"
         );
     }
 }
