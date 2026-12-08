@@ -1,20 +1,48 @@
 //! A chart of two axes: the pure data model for tables and plots.
 //!
-//! An axis is either a list of names ([`Axis::Bands`]: each name has a band of one unit) or an
-//! amount ([`Axis::Real`]: a line with a direction). An axis is of one type: the cases of one
-//! closed type, or the ids of one kind of thing. A [`Mark`] stands at a place on each axis: in
-//! a band, at a point of an amount, or over a stretch of one. A band and a mark each say what
-//! they are when asked, and may hold further charts folded under them: the dimensions that two
-//! axes cannot show.
+//! Every axis belongs to one of three universal ontological kinds ([`AxisKind`]):
+//! - [`AxisKind::Time`]: instants, calendars, windows, or sequences.
+//! - [`AxisKind::Space`]: physical loci, buildings, regions, hosts, or topologies.
+//! - [`AxisKind::Concept`]: categories, entities, accounts, metrics, or states.
+//!
+//! An axis is either a list of hierarchical names ([`Axis::Bands`]: any band tree folds/unfolds
+//! uniformly regardless of whether it is a calendar, a building, or a taxonomy) or an amount
+//! ([`Axis::Real`]: a line with a direction). A [`Mark`] stands at a place on each axis and
+//! selects its primitive cell representation via one parameter ([`Output`]).
 
 use serde::{Deserialize, Serialize};
 
-use crate::scale::LineBar;
+use crate::clock::{RecordedInstant, TimeSpec, format_age};
+use crate::scale::{LineBar, Quantity};
 
-/// A label and the value it has, as a card or a chart's head says them.
+/// A label and the value it has, as a card or conditioning coordinate says them.
 pub type Said = (String, String);
 
-/// What a mark or a value is drawn in. Hue is the accent's and a verdict's; the rest is ink.
+/// The three universal ontological kinds of a dimension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AxisKind {
+    /// Instants, calendars, windows, or sequences.
+    Time,
+    /// Physical loci, buildings, regions, hosts, or topologies.
+    Space,
+    /// Categories, entities, accounts, metrics, or states.
+    #[default]
+    Concept,
+}
+
+impl AxisKind {
+    #[must_use]
+    pub const fn as_slug(self) -> &'static str {
+        match self {
+            Self::Time => "time",
+            Self::Space => "space",
+            Self::Concept => "concept",
+        }
+    }
+}
+
+/// What a mark or a band is drawn in. Hue is reserved for accent and state tones; the rest is ink.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tone {
@@ -22,11 +50,26 @@ pub enum Tone {
     Plain,
     Accent,
     Dim,
+    Pass,
     Warn,
     Fail,
 }
 
-/// How a mark is drawn. What is decided is filled, what is not is hollow.
+impl Tone {
+    #[must_use]
+    pub const fn as_slug(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::Accent => "accent",
+            Self::Dim => "dim",
+            Self::Pass => "pass",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+        }
+    }
+}
+
+/// Pure geometric form of a mark. What is decided is filled, what is open or pending is hollow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Shape {
@@ -37,21 +80,6 @@ pub enum Shape {
     Ring,
     /// A line across the band at one point of an amount.
     Tick,
-    /// A 1D attribute value or symbol written directly in the cell without a separate dot.
-    Value,
-}
-
-impl Tone {
-    #[must_use]
-    pub const fn as_slug(self) -> &'static str {
-        match self {
-            Self::Plain => "plain",
-            Self::Accent => "accent",
-            Self::Dim => "dim",
-            Self::Warn => "warn",
-            Self::Fail => "fail",
-        }
-    }
 }
 
 impl Shape {
@@ -62,7 +90,39 @@ impl Shape {
             Self::Hollow => "hollow",
             Self::Ring => "ring",
             Self::Tick => "tick",
-            Self::Value => "value",
+        }
+    }
+}
+
+/// Parameterized primitive cell presentation for a [`Mark`].
+///
+/// Instead of creating separate widget types per output format, every cell picks its primitive
+/// presentation through this single parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Output {
+    /// Geometric state glyph ([`Shape`] + [`Tone`]) with optional concise label.
+    #[default]
+    State,
+    /// Verbatim scalar text or formatted [`Quantity`] written directly without a dot.
+    Scalar,
+    /// Proportional bar or meter along a [`RealAxis`] scale.
+    Meter,
+    /// Compact tonal emphasis badge rendered inside the cell using the unified tone palette.
+    Badge,
+    /// Formatted temporal reading (UTC instant, age, or period) in tabular monospace.
+    Temporal,
+}
+
+impl Output {
+    #[must_use]
+    pub const fn as_slug(self) -> &'static str {
+        match self {
+            Self::State => "state",
+            Self::Scalar => "scalar",
+            Self::Meter => "meter",
+            Self::Badge => "badge",
+            Self::Temporal => "temporal",
         }
     }
 }
@@ -101,6 +161,10 @@ impl Naming {
 }
 
 /// One name on an axis of names.
+///
+/// Any axis (`Time`, `Space`, or `Concept`) forms a foldable hierarchy via `under` + `closes`:
+/// parent bands placed in `under` collapse into a single summary band while closed and expand
+/// into spanning tree headers when opened.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Band {
@@ -130,15 +194,68 @@ pub struct Band {
     /// What is said of the band in a sentence, which stands on no dimension.
     pub note: Vec<Said>,
     pub fold: Vec<ChartModel>,
-    /// Its fold is drawn in place under the chart's head from the first, and no press opens or
-    /// closes it: what the chart's subject is made of, where the subject itself is one thing.
-    pub is_unfolded: bool,
+}
+
+impl Band {
+    /// Builds a foldable parent branch band (`closes: true`) usable inside any axis's `under`
+    /// chain (calendar periods, spatial buildings/zones, or conceptual groups).
+    #[must_use]
+    pub fn branch(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: Some(label.into()),
+            value: Some(value.into()),
+            closes: true,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn with_id(mut self, id: impl Into<String>) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    #[must_use]
+    pub fn with_under(mut self, under: Vec<Band>) -> Self {
+        self.under = under;
+        self
+    }
+
+    #[must_use]
+    pub fn with_figure(mut self, figure: impl Into<String>) -> Self {
+        self.figure = Some(figure.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn with_tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    #[must_use]
+    pub const fn with_current(mut self, is_current: bool) -> Self {
+        self.is_current = is_current;
+        self
+    }
+
+    #[must_use]
+    pub fn with_card(mut self, card: Vec<Said>) -> Self {
+        self.card = card;
+        self
+    }
 }
 
 /// An axis of an amount: a line from 0 to 100 percent of what it measures.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RealAxis {
+    pub kind: AxisKind,
     pub name: String,
     /// Places on the line that are named, each a percent and its name.
     pub ticks: Vec<(f64, String)>,
@@ -149,8 +266,74 @@ pub struct RealAxis {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Axis {
-    Bands(Vec<Band>),
+    Bands {
+        #[serde(default)]
+        kind: AxisKind,
+        bands: Vec<Band>,
+    },
     Real(RealAxis),
+}
+
+impl Axis {
+    /// Builds a discrete axis with an explicit [`AxisKind`].
+    #[must_use]
+    pub const fn bands_of(kind: AxisKind, bands: Vec<Band>) -> Self {
+        Self::Bands { kind, bands }
+    }
+
+    /// Builds a discrete [`AxisKind::Time`] axis.
+    #[must_use]
+    pub const fn time(bands: Vec<Band>) -> Self {
+        Self::Bands {
+            kind: AxisKind::Time,
+            bands,
+        }
+    }
+
+    /// Builds a discrete [`AxisKind::Space`] axis.
+    #[must_use]
+    pub const fn space(bands: Vec<Band>) -> Self {
+        Self::Bands {
+            kind: AxisKind::Space,
+            bands,
+        }
+    }
+
+    /// Builds a discrete [`AxisKind::Concept`] axis.
+    #[must_use]
+    pub const fn concept(bands: Vec<Band>) -> Self {
+        Self::Bands {
+            kind: AxisKind::Concept,
+            bands,
+        }
+    }
+
+    /// Returns the triadic ontological kind of this axis.
+    #[must_use]
+    pub const fn kind(&self) -> AxisKind {
+        match self {
+            Self::Bands { kind, .. } => *kind,
+            Self::Real(real) => real.kind,
+        }
+    }
+
+    /// The axis's bands; none where it is an amount.
+    #[must_use]
+    pub fn bands(&self) -> &[Band] {
+        match self {
+            Self::Bands { bands, .. } => bands,
+            Self::Real(_) => &[],
+        }
+    }
+
+    /// Mutable access to the axis's bands when discrete.
+    #[must_use]
+    pub fn bands_mut(&mut self) -> Option<&mut Vec<Band>> {
+        match self {
+            Self::Bands { bands, .. } => Some(bands),
+            Self::Real(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -160,10 +343,12 @@ pub struct Mark {
     pub x: Place,
     pub y: Place,
     #[serde(default)]
+    pub output: Output,
+    #[serde(default)]
     pub shape: Shape,
     #[serde(default)]
     pub tone: Tone,
-    /// Written beside the mark.
+    /// Written beside the mark (or as the cell's scalar/badge/temporal value).
     #[serde(default)]
     pub text: Option<String>,
     /// Where it stands on an amount in the amount's own figures: what the percent that places
@@ -187,24 +372,119 @@ pub struct Mark {
     pub fold: Vec<ChartModel>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ChartModel {
-    pub id: String,
-    pub title: String,
-    /// What is true of the whole chart and has no place on its axes.
-    #[serde(default)]
-    pub said: Vec<Said>,
-    /// What is true of the whole chart and holds charts of its own: it is no member of either
-    /// axis, so it stands at the chart's head and is pressed there.
-    #[serde(default)]
-    pub of_whole: Vec<Band>,
-    pub x: Axis,
-    pub y: Axis,
-    #[serde(default)]
-    pub marks: Vec<Mark>,
-}
-
 impl Mark {
+    /// Creates a minimal mark at `(x, y)` with default [`Output::State`], [`Shape::Filled`],
+    /// and [`Tone::Plain`].
+    #[must_use]
+    pub fn at(id: impl Into<String>, x: Place, y: Place) -> Self {
+        Self {
+            id: id.into(),
+            x,
+            y,
+            output: Output::State,
+            shape: Shape::Filled,
+            tone: Tone::Plain,
+            text: None,
+            amount: None,
+            needs_attention: false,
+            index: Vec::new(),
+            card: Vec::new(),
+            note: Vec::new(),
+            fold: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub const fn with_output(mut self, output: Output) -> Self {
+        self.output = output;
+        self
+    }
+
+    #[must_use]
+    pub const fn with_shape(mut self, shape: Shape) -> Self {
+        self.shape = shape;
+        self
+    }
+
+    #[must_use]
+    pub const fn with_tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    #[must_use]
+    pub fn with_text(mut self, text: impl Into<String>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_amount(mut self, amount: impl Into<String>) -> Self {
+        self.amount = Some(amount.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn with_attention(mut self, needs_attention: bool) -> Self {
+        self.needs_attention = needs_attention;
+        self
+    }
+
+    /// Formats a [`Quantity`] as a [`Output::Scalar`] primitive cell value.
+    #[must_use]
+    pub fn with_quantity(mut self, quantity: &Quantity) -> Self {
+        let display = quantity.display_text();
+        self.output = Output::Scalar;
+        self.text = Some(display.clone());
+        self.amount = Some(display);
+        self
+    }
+
+    /// Formats a [`TimeSpec`] as a [`Output::Temporal`] primitive cell value.
+    #[must_use]
+    pub fn with_time(mut self, spec: &TimeSpec) -> Self {
+        self.output = Output::Temporal;
+        self.text = Some(spec.display_text());
+        self
+    }
+
+    /// Formats a [`RecordedInstant`] relative to `now_secs` as a [`Output::Temporal`] cell value,
+    /// recording the exact ISO 8601 UTC string on the mark's amount & card.
+    #[must_use]
+    pub fn with_instant(mut self, instant: &RecordedInstant, now_secs: u64) -> Self {
+        let age = format_age(now_secs, instant.epoch_secs);
+        self.output = Output::Temporal;
+        self.text = Some(age.clone());
+        self.amount = Some(instant.as_written.clone());
+        self.card.push(said("UTC", instant.as_written.clone()));
+        self.card.push(said("Age", age));
+        self
+    }
+
+    #[must_use]
+    pub fn with_index(mut self, index: Vec<Said>) -> Self {
+        self.index = index;
+        self
+    }
+
+    #[must_use]
+    pub fn with_card(mut self, card: Vec<Said>) -> Self {
+        self.card = card;
+        self
+    }
+
+    #[must_use]
+    pub fn with_note(mut self, note: Vec<Said>) -> Self {
+        self.note = note;
+        self
+    }
+
+    #[must_use]
+    pub fn with_fold(mut self, fold: Vec<ChartModel>) -> Self {
+        self.fold = fold;
+        self
+    }
+
     /// Builds a compact JSON payload for instant 1D leaf peek popovers.
     #[must_use]
     pub fn peek_json(
@@ -212,7 +492,7 @@ impl Mark {
         is_amount: bool,
         row_head: Option<&(Option<String>, String)>,
     ) -> Option<String> {
-        if self.shape == Shape::Value {
+        if self.output == Output::Scalar && self.card.is_empty() && self.note.is_empty() {
             return None;
         }
         if !self.fold.is_empty() && !is_amount {
@@ -269,6 +549,17 @@ impl Mark {
         out.push('}');
         Some(out)
     }
+}
+
+/// Pure 2-axis chart model: strictly `{ id, title, x, y, marks }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChartModel {
+    pub id: String,
+    pub title: String,
+    pub x: Axis,
+    pub y: Axis,
+    #[serde(default)]
+    pub marks: Vec<Mark>,
 }
 
 fn push_json_str(out: &mut String, raw: &str) {
@@ -342,14 +633,12 @@ impl ChartModel {
         steps
     }
 
-    /// The charts one step under this one: what is folded under what is true of the whole, then
-    /// under its marks, then under its bands.
+    /// The charts one step under this one: what is folded under its marks, then under its bands.
     #[must_use]
     pub fn folded(&self) -> Vec<&Self> {
-        self.of_whole
+        self.marks
             .iter()
-            .flat_map(|band| &band.fold)
-            .chain(self.marks.iter().flat_map(|mark| &mark.fold))
+            .flat_map(|mark| &mark.fold)
             .chain(
                 self.x
                     .bands()
@@ -369,7 +658,6 @@ impl ChartModel {
             .bands()
             .iter()
             .chain(self.y.bands())
-            .chain(&self.of_whole)
             .map(|band| (band.id.as_str(), band.fold.as_slice()))
             .chain(
                 self.marks
@@ -386,17 +674,6 @@ impl ChartModel {
             }
         }
         None
-    }
-}
-
-impl Axis {
-    /// The axis's bands; none where it is an amount.
-    #[must_use]
-    pub fn bands(&self) -> &[Band] {
-        match self {
-            Self::Bands(bands) => bands,
-            Self::Real(_) => &[],
-        }
     }
 }
 
@@ -422,20 +699,6 @@ pub fn product_of(down: &[Band], across: &[Band]) -> String {
             .unwrap_or_default()
     };
     product(&of(down), &of(across))
-}
-
-/// Builds a 0-axis point chart representing a single subject and the dimensions stated of it.
-#[must_use]
-pub fn point(id: &str, title: &str, head: Vec<Said>) -> ChartModel {
-    ChartModel {
-        id: id.to_owned(),
-        title: title.to_owned(),
-        said: head,
-        of_whole: Vec::new(),
-        x: Axis::Bands(Vec::new()),
-        y: Axis::Bands(Vec::new()),
-        marks: Vec::new(),
-    }
 }
 
 /// Builds a simple labelled [`Band`] whose `id` equals `value`.
@@ -506,13 +769,14 @@ impl Line {
     }
 }
 
-/// A table of figures as a chart: a band for each line, and the figures' one scale across.
+/// A table of figures as a chart with explicit triadic axis kinds (`y_kind`, `x_kind`).
 #[must_use]
-pub fn figures(
+pub fn figures_with_kinds(
     id: &str,
     title: &str,
+    y_kind: AxisKind,
+    x_kind: AxisKind,
     scale: &str,
-    head: Vec<Said>,
     lines: Vec<Line>,
 ) -> ChartModel {
     let mut bands = Vec::new();
@@ -532,24 +796,17 @@ pub fn figures(
             if !name.is_empty() {
                 index.push(said("Drawn", name));
             }
-            marks.push(Mark {
-                id: format!("{line_id}:{name}"),
-                x: place,
-                y: Place::Band(at),
-                shape,
-                tone: if line.tone == Tone::Plain {
-                    Tone::Accent
-                } else {
-                    line.tone
-                },
-                text: None,
-                amount: None,
-                needs_attention: false,
-                index,
-                card: Vec::new(),
-                note: Vec::new(),
-                fold: Vec::new(),
-            });
+            marks.push(
+                Mark::at(format!("{line_id}:{name}"), place, Place::Band(at))
+                    .with_output(Output::Meter)
+                    .with_shape(shape)
+                    .with_tone(if line.tone == Tone::Plain {
+                        Tone::Accent
+                    } else {
+                        line.tone
+                    })
+                    .with_index(index),
+            );
         }
         bands.push(Band {
             id: line_id,
@@ -563,16 +820,28 @@ pub fn figures(
     ChartModel {
         id: id.to_owned(),
         title: title.to_owned(),
-        said: head,
-        of_whole: Vec::new(),
         x: Axis::Real(RealAxis {
+            kind: x_kind,
             name: scale.to_owned(),
             ticks: Vec::new(),
             is_signed: false,
         }),
-        y: Axis::Bands(bands),
+        y: Axis::bands_of(y_kind, bands),
         marks,
     }
+}
+
+/// A table of figures as a chart: a conceptual band for each line, and one scale across.
+#[must_use]
+pub fn figures(id: &str, title: &str, scale: &str, lines: Vec<Line>) -> ChartModel {
+    figures_with_kinds(
+        id,
+        title,
+        AxisKind::Concept,
+        AxisKind::Concept,
+        scale,
+        lines,
+    )
 }
 
 #[cfg(test)]
@@ -581,7 +850,7 @@ mod tests {
     use crate::scale::BarScale;
 
     #[test]
-    fn figures_builder_disambiguates_duplicate_labels_and_keeps_scale() {
+    fn figures_builder_disambiguates_duplicate_labels_and_sets_meter_output() {
         let Some(scale) = BarScale::spanning([100.0, 40.0]) else {
             panic!("scale should span");
         };
@@ -589,7 +858,6 @@ mod tests {
             "summary",
             "Summary",
             "KRW",
-            vec![said("Period", "2026")],
             vec![
                 Line::new("Item", "100").bar(Some(scale.bar(0.0, 100.0)), Shape::Filled, "total"),
                 Line::new("Item", "40")
@@ -599,10 +867,12 @@ mod tests {
                     .with("Note", Some("checked".to_owned())),
             ],
         );
+        assert_eq!(chart.y.kind(), AxisKind::Concept);
         assert_eq!(chart.y.bands().len(), 2);
         assert_eq!(chart.y.bands()[0].id, "summary / Item");
         assert_eq!(chart.y.bands()[1].id, "summary / Item 2");
         assert_eq!(chart.marks.len(), 3);
+        assert_eq!(chart.marks[0].output, Output::Meter);
         assert_eq!(chart.marks[0].tone, Tone::Accent);
         assert_eq!(chart.marks[1].tone, Tone::Warn);
         assert_eq!(chart.marks[2].shape, Shape::Tick);
@@ -617,21 +887,42 @@ mod tests {
     }
 
     #[test]
-    fn peek_json_escapes_and_skips_empty_or_value_marks() {
-        let mut mark = Mark {
-            id: "m1".to_owned(),
-            x: Place::Band(0),
-            y: Place::Band(0),
-            shape: Shape::Filled,
-            tone: Tone::Plain,
-            text: None,
-            amount: Some("10%".to_owned()),
-            needs_attention: false,
-            index: vec![said("Key", "a\"b\nc")],
-            card: vec![said("Check", "yes")],
-            note: vec![said("Detail", "line\\1")],
-            fold: Vec::new(),
-        };
+    fn mark_output_parameter_covers_state_scalar_meter_badge_and_temporal() {
+        let qty = Quantity::new("84.95").with_unit("m\u{b2}");
+        let scalar = Mark::at("m-q", Place::Band(0), Place::Band(0)).with_quantity(&qty);
+        assert_eq!(scalar.output, Output::Scalar);
+        assert_eq!(scalar.text.as_deref(), Some("84.95 m\u{b2}"));
+
+        let inst = RecordedInstant::from_nanos(1_796_126_710 * 1_000_000_000);
+        let temporal = Mark::at("m-t", Place::Band(0), Place::Band(0))
+            .with_instant(&inst, inst.epoch_secs + 180);
+        assert_eq!(temporal.output, Output::Temporal);
+        assert_eq!(temporal.text.as_deref(), Some("3 min ago"));
+        assert_eq!(temporal.amount.as_deref(), Some("2026-12-01T12:05:10Z"));
+
+        let badge = Mark::at("m-b", Place::Band(0), Place::Band(0))
+            .with_output(Output::Badge)
+            .with_tone(Tone::Pass)
+            .with_text("OK");
+        assert_eq!(badge.output, Output::Badge);
+        assert_eq!(badge.tone, Tone::Pass);
+
+        for (kind, slug) in [
+            (AxisKind::Time, "time"),
+            (AxisKind::Space, "space"),
+            (AxisKind::Concept, "concept"),
+        ] {
+            assert_eq!(kind.as_slug(), slug);
+        }
+    }
+
+    #[test]
+    fn peek_json_escapes_and_skips_plain_scalar_marks() {
+        let mut mark = Mark::at("m1", Place::Band(0), Place::Band(0))
+            .with_amount("10%")
+            .with_index(vec![said("Key", "a\"b\nc")])
+            .with_card(vec![said("Check", "yes")])
+            .with_note(vec![said("Detail", "line\\1")]);
         let Some(raw) = mark.peek_json(false, None) else {
             panic!("leaf mark should produce peek json");
         };
@@ -644,23 +935,10 @@ mod tests {
         assert_eq!(parsed["rows"][0][0], "Check");
         assert_eq!(parsed["notes"][0][1], "line\\1");
 
-        mark.shape = Shape::Value;
+        mark.output = Output::Scalar;
+        mark.card.clear();
+        mark.note.clear();
         assert_eq!(mark.peek_json(false, None), None);
-    }
-
-    #[test]
-    fn point_builder_creates_zero_axis_subject_chart() {
-        let chart = point(
-            "subject",
-            "Subject",
-            vec![said("Scope", "demo"), said("Count", "2")],
-        );
-        assert_eq!(chart.id, "subject");
-        assert_eq!(chart.title, "Subject");
-        assert_eq!(chart.said, vec![said("Scope", "demo"), said("Count", "2")]);
-        assert!(chart.x.bands().is_empty());
-        assert!(chart.y.bands().is_empty());
-        assert!(chart.marks.is_empty());
     }
 
     #[test]
@@ -668,34 +946,21 @@ mod tests {
         let leaf = ChartModel {
             id: "leaf".to_owned(),
             title: "C \u{d7} D".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("D", "d1")]),
-            y: Axis::Bands(vec![named("C", "c1")]),
+            x: Axis::concept(vec![named("D", "d1")]),
+            y: Axis::concept(vec![named("C", "c1")]),
             marks: Vec::new(),
         };
         let root = ChartModel {
             id: "root".to_owned(),
             title: "A \u{d7} B".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("B", "b1")]),
-            y: Axis::Bands(vec![named("A", "a1")]),
-            marks: vec![Mark {
-                id: "m".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Filled,
-                tone: Tone::Plain,
-                text: None,
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: Vec::new(),
-                note: Vec::new(),
-                fold: vec![leaf.clone()],
-            }],
+            x: Axis::time(vec![named("B", "b1")]),
+            y: Axis::space(vec![named("A", "a1")]),
+            marks: vec![
+                Mark::at("m", Place::Band(0), Place::Band(0)).with_fold(vec![leaf.clone()]),
+            ],
         };
+        assert_eq!(root.x.kind(), AxisKind::Time);
+        assert_eq!(root.y.kind(), AxisKind::Space);
         assert_eq!(root.folded_codomain_steps(), vec!["C \u{d7} D"]);
         assert_eq!(root.folded().len(), 1);
         assert_eq!(root.fold_of("m"), Some(std::slice::from_ref(&leaf)));

@@ -372,10 +372,8 @@ mod tests {
         let model = ChartModel {
             id: "sample".to_owned(),
             title: "Rows \u{d7} Columns".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("Column", "c1")]),
-            y: Axis::Bands(vec![named("Row", "r1")]),
+            x: Axis::concept(vec![named("Column", "c1")]),
+            y: Axis::concept(vec![named("Row", "r1")]),
             marks: Vec::new(),
         };
         let dark = chart_page(&model, ThemePreference::Dark, &[]);
@@ -394,10 +392,8 @@ mod tests {
         let model = ChartModel {
             id: "xss".to_owned(),
             title: "P&L < 0 </title><script>alert(1)</script>".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("Column", "c1")]),
-            y: Axis::Bands(vec![named("Row", "r1")]),
+            x: Axis::concept(vec![named("Column", "c1")]),
+            y: Axis::concept(vec![named("Row", "r1")]),
             marks: Vec::new(),
         };
         let html = chart_page_with_css(

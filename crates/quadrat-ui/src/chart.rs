@@ -15,8 +15,8 @@
 
 use dioxus::prelude::*;
 use quadrat_core::{
-    Axis, Band, ChartModel, FixedModel, Mark, Nothing, Place, Said, Shape, SpaceModel, SpaceView,
-    spaces_view,
+    Axis, AxisKind, Band, ChartModel, FixedModel, Mark, Nothing, Output, Place, Said, Shape,
+    SpaceModel, SpaceView, spaces_view,
 };
 
 use crate::motion::{use_changed, use_under_way};
@@ -89,6 +89,18 @@ pub const CHART_CSS: &str = r#"
   align-items: stretch;
   gap: 14px;
   min-width: 0;
+}
+
+/* Optional plain universe title: only the symbol naming the space system, zero chrome boxes. */
+.w-universe-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-family: var(--w-font-display);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  color: var(--w-text-strong);
+  line-height: 1.3;
 }
 
 /* A space is one thing and the next is another: every space wears the same reticle frame and
@@ -274,18 +286,15 @@ pub const CHART_CSS: &str = r#"
   min-width: 0;
 }
 
-.w-chart-head {
-  display: flex;
-  align-items: baseline;
-  gap: 22px;
-}
-
-/* A chart under the head of the one thing it is part of: set apart from the chart before it. */
+/* A chart under another: set apart from the chart before it. */
 .w-chart > .w-chart {
   margin-top: 14px;
 }
 
 .w-chart-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-family: var(--w-font-sans);
   font-size: 12px;
   font-weight: 600;
@@ -293,25 +302,26 @@ pub const CHART_CSS: &str = r#"
   white-space: nowrap;
 }
 
-/* A 0-axis point chart names the subject in the display voice and parts from sibling charts
-   by the same hairline rule used across every plot. */
-.w-chart[data-point="true"]:not(:last-child) {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--w-border-subtle);
+/* Three universal axis ontology glyphs (Time, Space, Concept): hairline geometric SVG strokes
+   matching the reticle grammar across every palette and print mode. */
+.w-axis-glyph {
+  flex: none;
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  color: var(--w-text-muted);
+  vertical-align: middle;
 }
 
-.w-chart[data-point="true"] > .w-chart-head {
+.w-axis-real-head {
+  display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: 4px;
 }
 
-.w-chart[data-point="true"] > .w-chart-head > .w-chart-title {
-  font-family: var(--w-font-display);
-  font-size: 14px;
+.w-chart-title-sep {
+  color: var(--w-text-muted);
   font-weight: 400;
-  letter-spacing: 0.01em;
-  padding-right: 14px;
-  border-right: 1px solid var(--w-border);
 }
 
 .w-chart-codomain {
@@ -488,6 +498,13 @@ pub const CHART_CSS: &str = r#"
   gap: 1px;
   padding: 6px 8px;
   white-space: nowrap;
+}
+
+.w-chart-x[data-kind="band"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
 }
 
 /* The axis down: one solid line beside the names of its bands. */
@@ -678,6 +695,10 @@ pub const CHART_CSS: &str = r#"
   flex: none;
 }
 
+.w-chart-at[data-name="true"] + .w-chart-at {
+  margin-left: 8px;
+}
+
 .w-chart-at[data-texted="true"] {
   flex: 0 1 auto;
   min-width: 0;
@@ -807,6 +828,10 @@ pub const CHART_CSS: &str = r#"
   --w-mark: var(--w-text-dim);
 }
 
+.w-chart-mark[data-tone="pass"] {
+  --w-mark: var(--w-pass-dot);
+}
+
 .w-chart-mark[data-tone="warn"] {
   --w-mark: var(--w-warn-dot);
 }
@@ -861,6 +886,10 @@ pub const CHART_CSS: &str = r#"
 
 .w-chart-pixel[data-tone="dim"] {
   --w-pixel: var(--w-text-dim);
+}
+
+.w-chart-pixel[data-tone="pass"] {
+  --w-pixel: var(--w-pass-dot);
 }
 
 .w-chart-pixel[data-tone="warn"] {
@@ -936,26 +965,96 @@ pub const CHART_CSS: &str = r#"
   text-overflow: ellipsis;
 }
 
-.w-chart-text[data-value="true"] {
+.w-chart-text[data-output="scalar"] {
   font-size: 11px;
   color: var(--w-text-primary);
 }
 
-.w-chart-text[data-value="true"][data-tone="accent"] {
+.w-chart-text[data-output="scalar"][data-tone="accent"] {
   color: var(--w-series);
   font-weight: 600;
 }
 
-.w-chart-text[data-value="true"][data-tone="dim"] {
+.w-chart-text[data-output="scalar"][data-tone="dim"] {
   color: var(--w-text-dim);
 }
 
-.w-chart-text[data-value="true"][data-tone="warn"] {
-  color: var(--w-warn-dot);
+.w-chart-text[data-output="scalar"][data-tone="pass"] {
+  color: var(--w-pass-dot);
 }
 
-.w-chart-text[data-value="true"][data-tone="fail"] {
-  color: var(--w-fail-dot);
+.w-chart-text[data-output="scalar"][data-tone="warn"] {
+  color: var(--w-warn-text);
+}
+
+.w-chart-text[data-output="scalar"][data-tone="fail"] {
+  color: var(--w-fail-text);
+}
+
+/* Parameterized Output::Badge inside any cell: uses the unified tone palette with zero
+   bespoke chrome widgets outside the grid. */
+.w-chart-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: var(--w-r-none);
+  border: 1px solid var(--w-border);
+  background: transparent;
+  font-family: var(--w-font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--w-text-secondary);
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.w-chart-badge .w-chart-mark {
+  width: 6px;
+  height: 6px;
+}
+
+.w-chart-badge[data-tone="accent"] {
+  background: var(--w-accent-wash);
+  border-color: var(--w-accent-border);
+  color: var(--w-series);
+}
+
+.w-chart-badge[data-tone="pass"] {
+  color: var(--w-text-primary);
+}
+
+.w-chart-badge[data-tone="warn"] {
+  background: var(--w-warn-bg);
+  border-color: var(--w-warn-border);
+  color: var(--w-warn-text);
+}
+
+.w-chart-badge[data-tone="fail"] {
+  background: var(--w-fail-bg);
+  border-color: var(--w-fail-border);
+  color: var(--w-fail-text);
+}
+
+/* Parameterized Output::Temporal inside any cell: crisp tabular UTC instant, age, or period. */
+.w-chart-temporal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--w-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--w-text-secondary);
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.w-chart-temporal[data-tone="warn"] {
+  color: var(--w-warn-text);
+}
+
+.w-chart-temporal[data-tone="fail"] {
+  color: var(--w-fail-text);
 }
 
 /* The cell of a point the desk is fixed at or unfolded from is marked. */
@@ -1066,7 +1165,7 @@ fn BandName(
 ) -> Element {
     let value = band.value.unwrap_or_default();
     // What is folded under it and already stands open under the head is not opened again.
-    let folds = !band.fold.is_empty() && !band.is_unfolded;
+    let folds = !band.fold.is_empty();
     let is_pressed = interactive && folds;
     let folds = folds.then_some("true");
     rsx! {
@@ -1125,9 +1224,66 @@ fn along(place: Place, from: &str, size: &str) -> String {
     }
 }
 
-/// One mark: pressed, the desk is fixed at it. A mark with a table of its own folded under it
+/// Strictly three geometric hairline glyphs for the universal triadic axis ontology
+/// (`Time`, `Space`, `Concept`), rendered identically across default and monochrome/print themes.
+#[component]
+fn AxisGlyph(kind: AxisKind) -> Element {
+    rsx! {
+        svg {
+            class: "w-axis-glyph",
+            "data-axis-kind": "{kind.as_slug()}",
+            width: "11",
+            height: "11",
+            view_box: "0 0 12 12",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "1.2",
+            stroke_linecap: "square",
+            "aria-hidden": "true",
+            match kind {
+                AxisKind::Time => rsx! {
+                    circle { cx: "6", cy: "6", r: "4.5" }
+                    path { d: "M6 3.2V6L8.2 7.4" }
+                },
+                AxisKind::Space => rsx! {
+                    rect { x: "1.5", y: "1.5", width: "9", height: "9" }
+                    rect { x: "4.2", y: "4.2", width: "3.6", height: "3.6" }
+                },
+                AxisKind::Concept => rsx! {
+                    polygon { points: "6,1.3 10.7,6 6,10.7 1.3,6" }
+                    circle { cx: "6", cy: "6", r: "1", fill: "currentColor", stroke: "none" }
+                },
+            }
+        }
+    }
+}
+
+/// Renders a chart's title annotated with its Y (and, when written as `Y × X`, X) triadic glyphs.
+#[component]
+fn AxisTitle(title: String, y_kind: AxisKind, x_kind: Option<AxisKind>) -> Element {
+    if let (Some(xk), Some((down_part, across_part))) = (x_kind, title.split_once(" \u{d7} ")) {
+        rsx! {
+            span { class: "w-chart-title",
+                AxisGlyph { kind: y_kind }
+                span { "{down_part}" }
+                span { class: "w-chart-title-sep", "\u{d7}" }
+                AxisGlyph { kind: xk }
+                span { "{across_part}" }
+            }
+        }
+    } else {
+        rsx! {
+            span { class: "w-chart-title",
+                AxisGlyph { kind: y_kind }
+                span { "{title}" }
+            }
+        }
+    }
+}
+
+/// One mark: pressed, the view is fixed at it. A mark with a table of its own folded under it
 /// has the mark of a branch before it: that opens the table after the one the mark is in, and
-/// fixes nothing.
+/// fixes nothing. Its primitive cell representation is selected by [`Mark::output`].
 #[component]
 fn MarkAt(
     mark: Mark,
@@ -1154,15 +1310,13 @@ fn MarkAt(
         on
     };
     let style = along(mark.x, "left", "width") + &along(mark.y, "bottom", "height");
-    // A mark is another mark when it is drawn another way or stands in another band. Where it
-    // stands on an amount is not part of that: a day passing moves it, and its own movement
-    // along the line says so.
     let band = |place: Place| match place {
         Place::Band(at) => Some(at),
         Place::At(_) | Place::Span(..) => None,
     };
     let stands = format!(
-        "{:?} {:?} {:?} {:?}",
+        "{:?} {:?} {:?} {:?} {:?}",
+        mark.output,
         mark.shape,
         mark.tone,
         band(mark.x),
@@ -1170,8 +1324,6 @@ fn MarkAt(
     );
     let changed = use_changed(&stands);
     let is_texted = mark.text.is_some();
-    // A chart of names folded under a band-placed mark is drawn small in the mark's place; a
-    // span on an amount keeps its bar and unfolds its inner tables when pressed.
     let small = (on == "band")
         .then(|| {
             mark.fold
@@ -1209,22 +1361,72 @@ fn MarkAt(
             .collect::<Vec<_>>()
             .join(", ");
     }
-    // Universal two-role rule:
-    // 1) Marks with folded sub-charts (`!mark.fold.is_empty()`) unfold downward on click.
-    // 2) Leaf marks with structured 1D attributes carry `data-peek` for instant hover/pin popovers.
     let is_pressed = !mark.fold.is_empty();
     let peek = mark.peek_json(on == "amount", row_head.as_ref());
     let has_peek = peek.is_some();
     let interactive_peek = try_consume_context::<InteractivePeek>().is_some_and(|p| p.0);
     let interactive_leaf = has_peek && interactive_peek;
-    let is_value = !is_small && mark.shape == Shape::Value;
-    let body = rsx! {
-        if !is_value {
+    let output = if is_small { Output::State } else { mark.output };
+    let tone_slug = mark.tone.as_slug();
+    let output_slug = output.as_slug();
+    let body = match output {
+        Output::Scalar => rsx! {
+            if let Some(text) = mark.text {
+                span {
+                    class: "w-chart-text",
+                    "data-output": "scalar",
+                    "data-tone": tone_slug,
+                    "data-changed": changed,
+                    title: "{text}",
+                    "{text}"
+                }
+            }
+        },
+        Output::Badge => rsx! {
+            span {
+                class: "w-chart-badge",
+                "data-output": "badge",
+                "data-tone": tone_slug,
+                "data-changed": changed,
+                span {
+                    class: "w-chart-mark",
+                    "data-shape": shape,
+                    "data-tone": tone_slug,
+                    "data-needs-attention": mark.needs_attention.then_some("true"),
+                    "aria-hidden": "true",
+                }
+                if let Some(text) = mark.text {
+                    span { title: "{text}", "{text}" }
+                }
+            }
+        },
+        Output::Temporal => {
+            let tip = mark
+                .amount
+                .clone()
+                .or_else(|| mark.text.clone())
+                .unwrap_or_default();
+            rsx! {
+                span {
+                    class: "w-chart-temporal",
+                    "data-output": "temporal",
+                    "data-tone": tone_slug,
+                    "data-changed": changed,
+                    title: "{tip}",
+                    AxisGlyph { kind: AxisKind::Time }
+                    if let Some(text) = mark.text {
+                        span { "{text}" }
+                    }
+                }
+            }
+        }
+        Output::State | Output::Meter => rsx! {
             span {
                 class: "w-chart-mark",
                 style: small_grid,
+                "data-output": output_slug,
                 "data-shape": shape,
-                "data-tone": mark.tone.as_slug(),
+                "data-tone": tone_slug,
                 "data-changed": changed,
                 "data-needs-attention": mark.needs_attention.then_some("true"),
                 "aria-hidden": "true",
@@ -1237,16 +1439,15 @@ fn MarkAt(
                     }
                 }
             }
-        }
-        if let Some(text) = mark.text {
-            span {
-                class: "w-chart-text",
-                "data-value": is_value.then_some("true"),
-                "data-tone": is_value.then_some(mark.tone.as_slug()),
-                title: "{text}",
-                "{text}"
+            if let Some(text) = mark.text {
+                span {
+                    class: "w-chart-text",
+                    "data-output": output_slug,
+                    title: "{text}",
+                    "{text}"
+                }
             }
-        }
+        },
     };
     rsx! {
         span {
@@ -1465,31 +1666,25 @@ pub fn Chart(
     /// Told the branch of a tree that is to open or close.
     #[props(default)]
     on_branch: EventHandler<String>,
-    /// The bands and marks the desk is fixed at.
+    /// The bands and marks the view is fixed at.
     #[props(default)]
     open: Vec<String>,
-    /// The marks whose own tables are opened and that the desk is not fixed at.
+    /// The marks whose own tables are opened and that the view is not fixed at.
     #[props(default)]
     unfolded_marks: Vec<String>,
     /// When this chart was unfolded in place from a parent mark (`+id`), carries
-    /// `(parent_mark_id, cumulative_slice_written, prepended_said_count)` for its closeable head.
+    /// `(parent_mark_id, cumulative_slice_written)`.
     #[props(default)]
-    opened_head: Option<(String, String, usize)>,
+    opened_head: Option<(String, String)>,
     /// Compact layout for sibling leaf charts expanding simultaneously side-by-side.
     #[props(default)]
     compact: bool,
-    /// What stands in the chart's head after its title: the one thing the chart is of, said
-    /// whole, where its marks say the parts.
-    #[props(default)]
-    lead: Option<Element>,
     /// Charts of the same things down, each with names of its own across: drawn beside this
     /// one as further axes, at the rows of the names they share with it.
     #[props(default)]
     beside: Vec<ChartModel>,
 ) -> Element {
     let touches = use_touches();
-    // Every band and mark that says anything answers a press the same way: the desk is fixed
-    // at it, or released from it.
     let press = move |id: String| {
         touches.call(Touch::Press);
         on_open.call(id);
@@ -1499,11 +1694,13 @@ pub fn Chart(
         on_branch.call(id);
     };
 
+    let x_axis_kind = model.x.kind();
+    let y_axis_kind = model.y.kind();
     let x_bands = model.x.bands().to_vec();
     let y_bands = model.y.bands().to_vec();
     let (x_kind, x_tracks, columns) = match &model.x {
-        Axis::Bands(bands) if bands.is_empty() => ("band", 0, String::new()),
-        Axis::Bands(bands) => (
+        Axis::Bands { bands, .. } if bands.is_empty() => ("band", 0, String::new()),
+        Axis::Bands { bands, .. } => (
             "band",
             bands.len(),
             format!("repeat({}, minmax(var(--w-chart-step), 1fr))", bands.len()),
@@ -1519,7 +1716,7 @@ pub fn Chart(
         ),
     };
     let (y_kind, y_tracks) = match &model.y {
-        Axis::Bands(bands) => ("band", bands.len()),
+        Axis::Bands { bands, .. } => ("band", bands.len()),
         Axis::Real(_) => ("real", 1),
     };
     // The plot is a table: the heads of the names bands stand under, then the bands' own, then
@@ -1667,26 +1864,8 @@ pub fn Chart(
         .iter()
         .filter_map(|mark| Some((along(mark.x, "left", "width"), mark.amount.clone()?)))
         .collect();
-    // A chart of one thing has no axis, so no plot: it is its head, and what it is made of
-    // stands under the head, each a chart.
-    let is_point = x_bands.is_empty() && y_bands.is_empty() && x_kind == "band" && y_kind == "band";
-    let unfolded: Vec<ChartModel> = model
-        .of_whole
-        .iter()
-        .filter(|band| band.is_unfolded)
-        .flat_map(|band| band.fold.clone())
-        .collect();
     // A column after the plot for what the bands' marks amount to, where any band says it.
     let has_figures = y_bands.iter().any(|band| band.figure.is_some());
-    let said_rest: Vec<Said> = match &opened_head {
-        Some((_, _, skip)) => model.said.iter().skip(*skip).cloned().collect(),
-        None => model.said.clone(),
-    };
-    // The head over the plot is for what is said of the whole chart. Coordinates already lit on
-    // the parent chart above are skipped (`opened_head`), so a child chart with nothing else to
-    // say draws no redundant banner between the two tables.
-    let has_head =
-        is_point || lead.is_some() || !said_rest.is_empty() || !model.of_whole.is_empty();
     let figures = if has_figures { " max-content" } else { "" };
     // The axes beside: each against the chart before it, its kinds a column each. A name of
     // its down axis stands at every row that is the name's own or under it in this chart.
@@ -1704,15 +1883,25 @@ pub fn Chart(
     let mut besides: Vec<Beside> = Vec::new();
     // What each table is, at its upper left: this chart's in its corner, over the steps of
     // its axis down, and each one beside over its own columns.
+    struct TableTitle {
+        place: String,
+        nth: &'static str,
+        title: String,
+        codomain: Vec<String>,
+        y_kind: AxisKind,
+        x_kind: Option<AxisKind>,
+    }
     let own_codomain = model.folded_codomain_steps();
-    let mut titles: Vec<(String, &'static str, String, Vec<String>)> = Vec::new();
+    let mut titles: Vec<TableTitle> = Vec::new();
     if title_rows > 0 {
-        titles.push((
-            format!("grid-row: 1; grid-column: 1 / {first_column};"),
-            "corner",
-            model.title.clone(),
-            own_codomain.clone(),
-        ));
+        titles.push(TableTitle {
+            place: format!("grid-row: 1; grid-column: 1 / {first_column};"),
+            nth: "corner",
+            title: model.title.clone(),
+            codomain: own_codomain.clone(),
+            y_kind: y_axis_kind,
+            x_kind: (x_kind == "band").then_some(x_axis_kind),
+        });
     }
     for (nth_chart, chart) in beside.iter().enumerate() {
         let kinds = chart.x.bands();
@@ -1787,12 +1976,14 @@ pub fn Chart(
                 });
             }
         }
-        titles.push((
-            format!("grid-row: 1; grid-column: {from} / span {};", kinds.len()),
-            "first",
-            chart.title.clone(),
-            chart.folded_codomain_steps(),
-        ));
+        titles.push(TableTitle {
+            place: format!("grid-row: 1; grid-column: {from} / span {};", kinds.len()),
+            nth: "first",
+            title: chart.title.clone(),
+            codomain: chart.folded_codomain_steps(),
+            y_kind: chart.x.kind(),
+            x_kind: None,
+        });
         besides.push(Beside {
             overs: over_heads,
             heads,
@@ -1800,7 +1991,7 @@ pub fn Chart(
         });
     }
 
-    let parent_mark_id = opened_head.as_ref().map(|(pid, ..)| pid.as_str());
+    let parent_mark_id = opened_head.as_ref().map(|(pid, _)| pid.as_str());
 
     rsx! {
                section {
@@ -1808,38 +1999,11 @@ pub fn Chart(
                    "aria-label": "{model.title}",
                    "data-chart": "{model.id}",
                    "data-x": x_kind,
-                   "data-point": is_point.then_some("true"),
+                   "data-x-kind": "{x_axis_kind.as_slug()}",
+                   "data-y-kind": "{y_axis_kind.as_slug()}",
                    "data-parent-mark": parent_mark_id,
                    "data-unfolded-child": parent_mark_id.is_some().then_some("true"),
                    "data-compact": compact.then_some("true"),
-                   if has_head {
-                   header { class: "w-chart-head",
-                       if is_point {
-                           span { class: "w-chart-title", "{model.title}" }
-                       }
-                       {lead}
-                       if !said_rest.is_empty() {
-                           SaidList { said: said_rest }
-                       }
-                       for band in model.of_whole.iter().cloned() {
-                           span { key: "{band.id}", class: "w-field",
-                               if let Some(label) = &band.label {
-                                   span { class: "w-label", "{label}" }
-                               }
-                               BandName {
-                                   is_open: open.contains(&band.id) || unfolded_marks.contains(&band.id),
-                                   interactive: true,
-                                   on_press: {
-                                       let id = band.id.clone();
-                                       move |()| press(id.clone())
-                                   },
-                                   band: band.clone(),
-                               }
-                           }
-                       }
-                   }
-                   }
-                   if !is_point {
                    div {
                        class: "w-chart-plot",
                        role: "table",
@@ -1894,14 +2058,18 @@ pub fn Chart(
                            style: "{corner_place}",
                            "data-curried": (title_rows == 0 && !own_codomain.is_empty()).then_some("true"),
                            if title_rows == 0 {
-                               span { class: "w-chart-title", "{model.title}" }
+                               AxisTitle {
+                                   title: model.title.clone(),
+                                   y_kind: y_axis_kind,
+                                   x_kind: (x_kind == "band").then_some(x_axis_kind),
+                               }
                                CodomainSteps { steps: own_codomain.clone() }
                            } else if let Some(label) = &down {
                                span { class: "w-label", "{label}" }
                            }
                        }
                        match &model.x {
-                           Axis::Bands(bands) => rsx! {
+                           Axis::Bands { bands, .. } => rsx! {
                                for (at, band) in bands.iter().cloned().enumerate() {
                                    div {
                                        key: "{band.id}",
@@ -1909,6 +2077,7 @@ pub fn Chart(
                                        role: "columnheader",
                                        style: x_places.get(at).cloned(),
                                        "data-kind": "band",
+                                       "data-axis-kind": "{x_axis_kind.as_slug()}",
                                        "data-rule-across": rule_after(&x_rules, at),
                                        "data-current": band.is_current.then_some("true"),
                                        "data-at": (at_x.contains(&at) || unfolded_marks.contains(&band.id)).then_some("true"),
@@ -1942,9 +2111,13 @@ pub fn Chart(
                                    role: "columnheader",
                                    style: x_places.first().cloned(),
                                    "data-kind": "real",
+                                   "data-axis-kind": "{axis.kind.as_slug()}",
                                    "data-signed": axis.is_signed.then_some("true"),
                                    "data-joined": is_joined.then_some("true"),
-                                   span { class: "w-label", "{axis.name}" }
+                                   span { class: "w-axis-real-head",
+                                       AxisGlyph { kind: axis.kind }
+                                       span { class: "w-label", "{axis.name}" }
+                                   }
                                    if !axis.ticks.is_empty() {
                                        span { class: "w-chart-ticks",
                                            for (at, name) in axis.ticks.iter().cloned() {
@@ -1972,6 +2145,7 @@ pub fn Chart(
                                        role: "rowheader",
                                        style: y_places.get(row).cloned(),
                                        "data-kind": "band",
+                                       "data-axis-kind": "{y_axis_kind.as_slug()}",
                                        "data-rule-down": rule_after(&y_rules, row),
                                        "data-at": (at_y.contains(&row) || unfolded_marks.contains(&band.id)).then_some("true"),
                                        if band.closes {
@@ -1997,8 +2171,16 @@ pub fn Chart(
                                        }
                                    }
                            } else if let Axis::Real(axis) = &model.y {
-                               div { class: "w-chart-y", role: "rowheader", style: y_places.get(row).cloned(), "data-kind": "real",
-                                   span { class: "w-label", "{axis.name}" }
+                               div {
+                                   class: "w-chart-y",
+                                   role: "rowheader",
+                                   style: y_places.get(row).cloned(),
+                                   "data-kind": "real",
+                                   "data-axis-kind": "{axis.kind.as_slug()}",
+                                   span { class: "w-axis-real-head",
+                                       AxisGlyph { kind: axis.kind }
+                                       span { class: "w-label", "{axis.name}" }
+                                   }
                                }
                            }
                            for column in 0..x_tracks {
@@ -2048,14 +2230,14 @@ pub fn Chart(
                                }
                            }
                        }
-                       for (place, nth, title, codomain) in titles {
+                       for TableTitle { place, nth, title, codomain, y_kind: yk, x_kind: xk } in titles {
                            div {
                                key: "{place}",
                                class: "w-chart-table-title",
                                style: "{place}",
                                "data-beside": (nth == "first").then_some(nth),
                                "data-corner": (nth == "corner").then_some("true"),
-                               span { class: "w-chart-title", "{title}" }
+                               AxisTitle { title, y_kind: yk, x_kind: xk }
                                CodomainSteps { steps: codomain }
                            }
                        }
@@ -2128,17 +2310,6 @@ pub fn Chart(
                            }
                        }
                    }
-                   }
-                   for chart in unfolded {
-                       Chart {
-                           key: "{chart.id}",
-                           model: chart,
-                           open: open.clone(),
-                           unfolded_marks: unfolded_marks.clone(),
-                           on_open: move |id| on_open.call(id),
-                           on_branch: move |id| on_branch.call(id),
-                       }
-                   }
                }
            }
 }
@@ -2156,7 +2327,7 @@ pub fn drawn_together(charts: Vec<ChartModel>) -> Vec<(ChartModel, Vec<ChartMode
                 .iter()
                 .any(|band| band.id == name.id || band.under.iter().any(|over| over.id == name.id))
         };
-        matches!(chart.x, Axis::Bands(_))
+        matches!(chart.x, Axis::Bands { .. })
             && ((main.y.bands().is_empty() && down.is_empty())
                 || (!down.is_empty() && down.iter().all(of_main)))
     };
@@ -2240,18 +2411,16 @@ fn FixedLine(fixed: FixedModel, on_release: EventHandler<String>) -> Element {
     }
 }
 
-/// The desk's spaces with what is fixed in them. Pressing a band or a mark fixes the desk at
+/// The view's spaces with what is fixed in them. Pressing a band or a mark fixes the view at
 /// it; pressing it again, or its line among what is fixed, releases it. `open` names what is
-/// fixed when the desk is first drawn. `lead` stands in the head of the first chart of the
-/// space that is kept whole.
+/// fixed or expanded (`+id`) when first drawn. `title`, if supplied, renders only a plain
+/// universe heading above the spaces grid with zero chrome boxes or badges.
 #[component]
 pub fn Spaces(
     spaces: Vec<SpaceModel>,
     #[props(default)] open: Vec<String>,
-    #[props(default)] lead: Option<Element>,
+    #[props(default)] title: Option<String>,
 ) -> Element {
-    // What the desk is first drawn with: an id fixes the desk at it, and an id after `+` opens
-    // that branch of a tree.
     let (first_opened, first_fixed): (Vec<String>, Vec<String>) =
         open.into_iter().partition(|id| id.starts_with('+'));
     let mut pressed = use_signal(|| first_fixed);
@@ -2281,11 +2450,11 @@ pub fn Spaces(
     let open: Vec<String> = view.fixed.iter().map(|fixed| fixed.id.clone()).collect();
     let unfolded = view.unfolded.clone();
     let unfolded_heads = view.unfolded_heads;
-    let head_of = |chart_id: &str| -> Option<(String, String, usize)> {
+    let head_of = |chart_id: &str| -> Option<(String, String)> {
         unfolded_heads
             .iter()
             .find(|(cid, ..)| cid == chart_id)
-            .map(|(_, pid, written, skip)| (pid.clone(), written.clone(), *skip))
+            .map(|(_, pid, written)| (pid.clone(), written.clone()))
     };
     let kept_whole = |id: &str| {
         spaces
@@ -2314,7 +2483,7 @@ pub fn Spaces(
     let group_by_parent = |charts: Vec<DrawnChart>| -> Vec<ZoomGroup> {
         let mut groups: Vec<ZoomGroup> = Vec::new();
         for item in charts {
-            let parent = head_of(&item.0.id).map(|(pid, ..)| pid);
+            let parent = head_of(&item.0.id).map(|(pid, _)| pid);
             match (groups.last_mut(), parent) {
                 (Some(prev), Some(pid)) if prev.parent_id.as_deref() == Some(pid.as_str()) => {
                     prev.items.push(item);
@@ -2339,6 +2508,9 @@ pub fn Spaces(
             class: "w-spaces",
             "data-under-way": under_way,
             "aria-busy": under_way,
+            if let Some(title) = title {
+                h1 { class: "w-universe-title", "{title}" }
+            }
             for space in whole {
                 section {
                     key: "{space.id}",
@@ -2368,7 +2540,7 @@ pub fn Spaces(
                                 }
                             }
                         } else {
-                            for (at, (chart, beside)) in items.into_iter().enumerate() {
+                            for (chart, beside) in items {
                                 Chart {
                                     key: "{chart.id}",
                                     opened_head: head_of(&chart.id),
@@ -2378,7 +2550,6 @@ pub fn Spaces(
                                     unfolded_marks: unfolded.clone(),
                                     on_open: move |id| toggle.call(id),
                                     on_branch: move |id| branch.call(id),
-                                    lead: if group_idx == 0 && at == 0 { lead.clone() } else { None },
                                 }
                             }
                         }
@@ -2493,30 +2664,15 @@ mod tests {
     }
 
     fn mark(id: &str, x: usize, y: usize) -> Mark {
-        Mark {
-            id: id.to_owned(),
-            x: Place::Band(x),
-            y: Place::Band(y),
-            shape: quadrat_core::Shape::Filled,
-            tone: quadrat_core::Tone::Plain,
-            text: None,
-            amount: None,
-            needs_attention: false,
-            index: Vec::new(),
-            card: Vec::new(),
-            note: Vec::new(),
-            fold: Vec::new(),
-        }
+        Mark::at(id, Place::Band(x), Place::Band(y))
     }
 
     fn chart(id: &str, x: Vec<Band>, y: Vec<Band>, marks: Vec<Mark>) -> ChartModel {
         ChartModel {
             id: id.to_owned(),
             title: id.to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(x),
-            y: Axis::Bands(y),
+            x: Axis::concept(x),
+            y: Axis::concept(y),
             marks,
         }
     }
@@ -2655,7 +2811,8 @@ mod tests {
             "{corner}"
         );
         assert!(corner.contains("class=\"w-chart-title\""), "{corner}");
-        assert!(corner.contains(">Down \u{d7} Across<"), "{corner}");
+        assert!(corner.contains(">Down<"), "{corner}");
+        assert!(corner.contains(">Across<"), "{corner}");
         assert_eq!(html.matches("class=\"w-chart-title\"").count(), 1);
         assert!(!html.contains("class=\"w-label\""), "{html}");
         assert!(!html.contains("w-chart-head"), "{html}");
@@ -2673,14 +2830,12 @@ mod tests {
         let model = ChartModel {
             id: "tree".to_owned(),
             title: "Tree".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![
+            x: Axis::concept(vec![
                 band("Inner across", "a", &[("Outer across", "p")]),
                 band("Inner across", "b", &[("Outer across", "p")]),
                 band("Inner across", "c", &[("Outer across", "q")]),
             ]),
-            y: Axis::Bands(vec![
+            y: Axis::concept(vec![
                 band("Inner down", "d", &[("Outer down", "r")]),
                 band("Inner down", "e", &[("Outer down", "r")]),
                 band("Inner down", "f", &[]),
@@ -2751,6 +2906,7 @@ mod tests {
                 vec![mark(&format!("{id}:m"), 0, 0)],
             );
             m.x = Axis::Real(quadrat_core::RealAxis {
+                kind: AxisKind::Concept,
                 name: id.to_owned(),
                 ticks: vec![(0.0, "0".to_owned()), (100.0, "30".to_owned())],
                 is_signed: false,
@@ -2861,5 +3017,61 @@ mod tests {
         assert!(html.contains("data-peek-leaf=\"true\""), "{html}");
         assert!(html.contains("role=\"button\""), "{html}");
         assert!(html.contains("tabindex=\"0\""), "{html}");
+    }
+
+    #[test]
+    fn triadic_axis_glyphs_folding_and_parameterized_outputs_render_uniformly() {
+        use quadrat_core::{Quantity, RecordedInstant, Tone};
+
+        let y2026 = Band::branch("2026", "Year", "2026");
+        let building = Band::branch("hq", "Building", "HQ");
+        let inst = RecordedInstant::from_nanos(1_796_126_710 * 1_000_000_000);
+        let qty = Quantity::new("84.95").with_unit("m\u{b2}");
+
+        let model = ChartModel {
+            id: "triadic".to_owned(),
+            title: "Locus \u{d7} Calendar".to_owned(),
+            x: Axis::time(vec![
+                Band::default().with_id("2026-12").with_under(vec![y2026]),
+            ]),
+            y: Axis::space(vec![
+                Band::default().with_id("hq-lab").with_under(vec![building]),
+            ]),
+            marks: vec![
+                Mark::at("m-badge", Place::Band(0), Place::Band(0))
+                    .with_output(Output::Badge)
+                    .with_tone(Tone::Warn)
+                    .with_text("Review"),
+                Mark::at("m-scalar", Place::Band(0), Place::Band(0)).with_quantity(&qty),
+                Mark::at("m-time", Place::Band(0), Place::Band(0))
+                    .with_instant(&inst, inst.epoch_secs + 120),
+            ],
+        };
+        let spaces = vec![SpaceModel {
+            id: "main".to_owned(),
+            of: Vec::new(),
+            is_kept_whole: true,
+            charts: vec![model],
+        }];
+        let html = dioxus_ssr::render_element(rsx! {
+            Spaces {
+                title: Some("universe".to_owned()),
+                spaces,
+                open: vec!["+hq".to_owned()],
+            }
+        });
+        assert!(
+            html.contains("<h1 class=\"w-universe-title\">universe</h1>"),
+            "{html}"
+        );
+        assert!(html.contains("data-axis-kind=\"time\""), "{html}");
+        assert!(html.contains("data-axis-kind=\"space\""), "{html}");
+        assert!(html.contains("data-opens=\"2026\""), "{html}");
+        assert!(html.contains("data-opens=\"hq\""), "{html}");
+        assert!(html.contains("data-output=\"badge\""), "{html}");
+        assert!(html.contains("data-output=\"scalar\""), "{html}");
+        assert!(html.contains("data-output=\"temporal\""), "{html}");
+        assert!(html.contains("2 min ago"), "{html}");
+        assert!(html.contains("84.95 m\u{b2}"), "{html}");
     }
 }

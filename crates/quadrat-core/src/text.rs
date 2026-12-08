@@ -1,10 +1,8 @@
 //! Charts and spaces as text: what the screen draws, for a reader that has no screen.
 //!
 //! The text follows the chart's own shape and adds nothing to it. A chart is its title and id,
-//! what is said of the whole, its two axes with every band, and its marks, each at its
-//! coordinate; what is folded under a band or a mark stands under it, a step further in. Every
-//! band and mark that can be asked for is written with its id in brackets, the id a press on
-//! the screen asks by, so a reader of the text can ask for the same thing.
+//! its two axes (each labelled with its triadic kind: `time`, `space`, or `concept`) with every
+//! hierarchical band, and its marks, each at its coordinate with its parameterized output kind.
 
 use std::fmt::Write as _;
 
@@ -48,11 +46,7 @@ fn find(chart: &ChartModel, id: &str, out: &mut String) -> bool {
 }
 
 fn bands(chart: &ChartModel) -> impl Iterator<Item = &Band> {
-    chart
-        .of_whole
-        .iter()
-        .chain(chart.x.bands())
-        .chain(chart.y.bands())
+    chart.x.bands().iter().chain(chart.y.bands())
 }
 
 fn pad(depth: usize) -> String {
@@ -67,20 +61,13 @@ fn pairs(said: &[Said], between: &str) -> String {
 }
 
 fn write_chart(out: &mut String, chart: &ChartModel, depth: usize) {
-    let said = if chart.said.is_empty() {
-        String::new()
-    } else {
-        format!(": {}", pairs(&chart.said, " "))
-    };
-    let _ = writeln!(out, "{}{} [{}]{said}", pad(depth), chart.title, chart.id);
-    for band in &chart.of_whole {
-        write_band(out, band, depth + 1);
-    }
+    let _ = writeln!(out, "{}{} [{}]", pad(depth), chart.title, chart.id);
     for (way, axis) in [("across", &chart.x), ("down", &chart.y)] {
+        let kind = axis.kind().as_slug();
         match axis {
-            Axis::Bands(bands) if bands.is_empty() => {}
-            Axis::Bands(bands) => {
-                let _ = writeln!(out, "{}{way}:", pad(depth + 1));
+            Axis::Bands { bands, .. } if bands.is_empty() => {}
+            Axis::Bands { bands, .. } => {
+                let _ = writeln!(out, "{}{way} ({kind}):", pad(depth + 1));
                 for band in bands {
                     write_band(out, band, depth + 2);
                 }
@@ -94,7 +81,7 @@ fn write_chart(out: &mut String, chart: &ChartModel, depth: usize) {
                     .join(", ");
                 let _ = writeln!(
                     out,
-                    "{}{way}: {} (an amount){}{ticks}",
+                    "{}{way} ({kind}): {} (an amount){}{ticks}",
                     pad(depth + 1),
                     real.name,
                     if ticks.is_empty() { "" } else { ": " }
@@ -126,6 +113,9 @@ fn write_band(out: &mut String, band: &Band, depth: usize) {
         let _ = write!(line, " = {figure}");
     }
     let _ = write!(line, " [{}]", band.id);
+    if band.closes {
+        line.push_str(" (folded)");
+    }
     if band.is_current {
         line.push_str(" (current)");
     }
@@ -141,7 +131,7 @@ fn write_band(out: &mut String, band: &Band, depth: usize) {
 
 fn write_mark(out: &mut String, chart: &ChartModel, mark: &Mark, depth: usize) {
     let place = |axis: &Axis, place: Place| match (axis, place) {
-        (Axis::Bands(bands), Place::Band(at)) => bands.get(at).map_or_else(
+        (Axis::Bands { bands, .. }, Place::Band(at)) => bands.get(at).map_or_else(
             || format!("band {at}"),
             |band| {
                 let value = band.value.as_deref().unwrap_or("(no name)");
@@ -158,8 +148,9 @@ fn write_mark(out: &mut String, chart: &ChartModel, mark: &Mark, depth: usize) {
         (_, place) => format!("{place:?}"),
     };
     let mut line = format!(
-        "{}{} {} at ({}, {})",
+        "{}{} {} {} at ({}, {})",
         pad(depth),
+        mark.output.as_slug(),
         mark.shape.as_slug(),
         mark.tone.as_slug(),
         place(&chart.x, mark.x),
@@ -198,21 +189,20 @@ fn write_said(line: &mut String, card: &[Said], note: &[Said]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chart::{RealAxis, Shape, named, said};
+    use crate::chart::{AxisKind, Output, RealAxis, Shape, named, said};
 
     #[test]
-    fn chart_text_and_text_of_include_ids_and_folded_subcharts() {
+    fn chart_text_and_text_of_include_triadic_kinds_ids_and_folded_subcharts() {
         let detail = ChartModel {
             id: "detail".to_owned(),
             title: "Detail".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
             x: Axis::Real(RealAxis {
+                kind: AxisKind::Concept,
                 name: "KRW".to_owned(),
                 ticks: vec![(0.0, "0".to_owned()), (100.0, "100".to_owned())],
                 is_signed: false,
             }),
-            y: Axis::Bands(vec![Band {
+            y: Axis::concept(vec![Band {
                 id: "row-1".to_owned(),
                 value: Some("Cash".to_owned()),
                 figure: Some("50".to_owned()),
@@ -223,24 +213,19 @@ mod tests {
         let chart = ChartModel {
             id: "balance".to_owned(),
             title: "Account \u{d7} Month".to_owned(),
-            said: vec![said("Year", "2026")],
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("Month", "2026-01")]),
-            y: Axis::Bands(vec![named("Account", "Assets:Cash")]),
-            marks: vec![Mark {
-                id: "m-1".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Filled,
-                tone: Tone::Accent,
-                text: Some("ok".to_owned()),
-                amount: Some("50".to_owned()),
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![said("Source", "bank")],
-                note: vec![said("Memo", "opening")],
-                fold: vec![detail],
-            }],
+            x: Axis::time(vec![named("Month", "2026-01")]),
+            y: Axis::space(vec![named("Locus", "HQ:Vault")]),
+            marks: vec![
+                Mark::at("m-1", Place::Band(0), Place::Band(0))
+                    .with_output(Output::Badge)
+                    .with_shape(Shape::Filled)
+                    .with_tone(Tone::Accent)
+                    .with_text("ok")
+                    .with_amount("50")
+                    .with_card(vec![said("Source", "bank")])
+                    .with_note(vec![said("Memo", "opening")])
+                    .with_fold(vec![detail]),
+            ],
         };
         let spaces = vec![SpaceModel {
             id: "ledger".to_owned(),
@@ -250,9 +235,11 @@ mod tests {
         }];
 
         let whole = chart_text(&chart);
-        assert!(whole.starts_with("Account \u{d7} Month [balance]: Year 2026\n"));
+        assert!(whole.starts_with("Account \u{d7} Month [balance]\n"));
+        assert!(whole.contains("across (time):"));
+        assert!(whole.contains("down (space):"));
         assert!(whole.contains("Month 2026-01 [2026-01]"));
-        assert!(whole.contains("filled accent at (Month = 2026-01, Account = Assets:Cash) = 50 [m-1] \"ok\"; Source = bank; Memo: opening"));
+        assert!(whole.contains("badge filled accent at (Month = 2026-01, Locus = HQ:Vault) = 50 [m-1] \"ok\"; Source = bank; Memo: opening"));
         assert!(whole.contains("Detail [detail]"));
 
         assert_eq!(text_of(&spaces, "balance"), Some(whole));

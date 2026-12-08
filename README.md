@@ -7,14 +7,14 @@ Domain-agnostic 2-axis chart and table models, Dioxus 0.7 UI components, theme p
 
 ## Crates
 
-- `quadrat-core`: pure data models (`ChartModel`, `Axis`, `Band`, `Mark`, `SpaceModel`, `SpacesView`, `point`, `figures`), space narrowing (`spaces_view`, `select_spaces`), text outlines (`chart_text`, `text_of`), bar scales and exact formatted quantities (`BarScale`, `LineBar`, `Quantity`, `SignedDirection`), temporal values (`RecordedInstant`, `TimeSpec`, `clock`), and verdict tone encoding (`VerdictTone`).
-- `quadrat-ui`: Dioxus 0.7 components (`Chart`, `Spaces`, `Verdict`, `Turned`), theme presets (`THEME_CSS`, `MONOCHROME_THEME_CSS`, `PRINT_CSS`, `KOREAN_FONT_CSS`), optional `latin-faces` feature (`faces_css()`), and optical zoom-projection / SSR page helpers (`ZOOM_LINES_CSS`, `ZOOM_LINES_JS`, `PAGE_CSS`, `chart_page`, `chart_page_with_css` gated by default feature `ssr`).
+- `quadrat-core`: pure 2-axis data models (`ChartModel`, `Axis`, `AxisKind::{Time, Space, Concept}`, `Band`, `Mark`, `Output`, `Shape`, `Tone`, `SpaceModel`, `SpacesView`, `figures`), universal hierarchical axis folding & space narrowing (`spaces_view`, `select_spaces`), text outlines (`chart_text`, `text_of`), bar scales and exact formatted quantities (`BarScale`, `LineBar`, `Quantity`, `SignedDirection`), and temporal formatting (`RecordedInstant`, `TimeSpec`, `clock`).
+- `quadrat-ui`: Dioxus 0.7 components (`Chart`, `Spaces`, `Turned`), triadic geometric axis glyphs (`Time`, `Space`, `Concept`), parameterized primitive cell outputs, theme presets (`THEME_CSS`, `MONOCHROME_THEME_CSS`, `PRINT_CSS`, `KOREAN_FONT_CSS`), optional `latin-faces` feature (`faces_css()`), and optical zoom-projection / SSR page helpers (`ZOOM_LINES_CSS`, `ZOOM_LINES_JS`, `PAGE_CSS`, `chart_page`, `chart_page_with_css` gated by default feature `ssr`).
 - `quadrat-mcp`: MCP Apps (`io.modelcontextprotocol/ui`, `text/html;profile=mcp-app`) JSON-RPC 2.0 protocol/capability helpers (`supports_view_protocol`), composable CSS/JS building blocks (`VIEW_BASE_CSS`, `FALLBACK_CSS`, `POPOVER_CSS`, `POPOVER_JS`, `MCP_BRIDGE_JS`, `VIEW_SHELL_JS`, `view_styles_css()`), and view shell builder (`render_view_page`).
 
 ## Examples
 
-- `examples/quant-board`: multi-space quant monitoring board expressing subject context, strategy matrix with nested fold, signed PnL bars, and observation freshness/staleness/completeness uniformly as `SpaceModel` / `ChartModel` dimensions plus MCP shell.
-- `examples/accounting-ledger`: Korean + English monochrome print-ready accounting ledger expressing ledger context, hierarchical balances with exact `KRW`/`m²` quantities, monthly cashflow bars, and source unavailability diagnostics uniformly as `SpaceModel` / `ChartModel` dimensions plus MCP shell.
+- `examples/quant-board`: dark precision quant monitoring board with a pure title-only root, triadic `Space × Time × Concept` axis glyphs, calendar & region/venue axis folding, nested fold, signed PnL meters, and observation state/temporal/badge outputs plus MCP shell.
+- `examples/accounting-ledger`: Korean + English monochrome print-ready accounting ledger with a pure title-only root, triadic axis glyphs, calendar & building/taxonomy axis folding, exact `KRW`/`m²` scalar quantities, monthly cashflow meters, and source diagnostics plus MCP shell.
 
 ## Targets & Features
 

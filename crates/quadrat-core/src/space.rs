@@ -1,16 +1,13 @@
 //! Spaces of 2-axis charts and what is fixed in them.
 //!
 //! A space is a set of things placed on dimensions that vary independently of each other.
-//! A chart draws two of a space's dimensions.
+//! A chart draws two of a space's dimensions (each classified as `Time`, `Space`, or `Concept`).
 //!
 //! Pressing a name on an axis fixes that dimension at that value; pressing a mark fixes both
 //! of its coordinates. What is fixed narrows every chart that has the dimension, in any space.
-//! Fixing opens no window: the charts folded under what was fixed are drawn after the chart it
-//! stands in, as the dimensions that exist only once it is fixed.
-//!
-//! A value that names a thing of another dimension is where one space leads into another. It is
-//! followed: the other space is narrowed to it. Where the things beside what was fixed state
-//! such a value and it states none, there is nothing of it in that space, and the space says so.
+//! Opening a branch (`+id`) expands any hierarchical band tree (calendar periods on `Time`,
+//! building/zone hierarchies on `Space`, taxonomies on `Concept`) or unfolds a mark's child
+//! chart in place without hiding siblings.
 //!
 //! Nothing here judges: a chart is narrowed by names its own bands and marks carry.
 
@@ -36,10 +33,9 @@ pub struct SpaceModel {
 pub struct FixedModel {
     /// The band or mark pressed.
     pub id: String,
-    /// The dimensions it fixes, each at a value. None for what stands at a chart's head: that
-    /// is no place on an axis, and pressing it only draws what is folded under it.
+    /// The dimensions it fixes, each at a value.
     pub at: Vec<Said>,
-    /// It written for a reader: its coordinate, or its name at the head.
+    /// It written for a reader: its coordinate.
     pub written: String,
     /// The things of other dimensions it states: followed into the spaces that have them.
     pub follows: Vec<Said>,
@@ -74,9 +70,9 @@ pub struct SpaceView {
     pub nothing_of: Option<Nothing>,
 }
 
-/// Header metadata for a chart unfolded in place via `opened` (`+id`):
-/// `(chart_id, parent_mark_id, cumulative_slice_written, prepended_said_count)`.
-pub type UnfoldedHead = (String, String, String, usize);
+/// Metadata for a chart unfolded in place via `opened` (`+id`):
+/// `(chart_id, parent_mark_id, cumulative_slice_written)`.
+pub type UnfoldedHead = (String, String, String);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpacesView {
@@ -85,19 +81,14 @@ pub struct SpacesView {
     pub fixed: Vec<FixedModel>,
     /// The points and names whose own tables are drawn opened without fixing the view at them.
     pub unfolded: Vec<String>,
-    /// Closeable slice header metadata for each chart unfolded in place via `opened` (`+id`).
+    /// Metadata for each chart unfolded in place via `opened` (`+id`).
     pub unfolded_heads: Vec<UnfoldedHead>,
     pub spaces: Vec<SpaceView>,
 }
 
 fn every<'a>(chart: &'a ChartModel, into: &mut Vec<&'a ChartModel>) {
     into.push(chart);
-    let bands = chart
-        .x
-        .bands()
-        .iter()
-        .chain(chart.y.bands())
-        .chain(&chart.of_whole);
+    let bands = chart.x.bands().iter().chain(chart.y.bands());
     for under in bands
         .flat_map(|band| &band.fold)
         .chain(chart.marks.iter().flat_map(|mark| &mark.fold))
@@ -107,13 +98,8 @@ fn every<'a>(chart: &'a ChartModel, into: &mut Vec<&'a ChartModel>) {
 }
 
 /// The names of the dimensions whose values are things: an axis of ids, an axis of kinds in a
-/// chart whose names on the other axis state their own of it (an account its region, or a yes
-/// or a no), what a mark is one of in its cell, and what a whole space is of.
-///
-/// A case two things state under one word is no such dimension by that alone: two unrelated
-/// records may share a status label, and fixing one says nothing of the other. Within one space
-/// it is: its charts draw the same things, so a name on the axis of one that the marks of
-/// another state is where those marks stand too.
+/// chart whose names on the other axis state their own of it, what a mark is one of in its cell,
+/// and what a whole space is of.
 fn thing_dimensions(spaces: &[SpaceModel]) -> Vec<String> {
     let mut charts = Vec::new();
     for chart in spaces.iter().flat_map(|space| &space.charts) {
@@ -140,9 +126,6 @@ fn thing_dimensions(spaces: &[SpaceModel]) -> Vec<String> {
                     .filter_map(|band| band.label.clone())
             })
     });
-    // The charts of one space draw the same things on other dimensions: where a name on the
-    // axis of one is what the marks of another state of themselves, the marks are at that name
-    // as much as the ones drawn in its band, whether the name is an id or a case.
     let of_marks = spaces.iter().flat_map(|space| {
         space.charts.iter().flat_map(|chart| {
             let stated: Vec<&str> = space
@@ -160,8 +143,6 @@ fn thing_dimensions(spaces: &[SpaceModel]) -> Vec<String> {
                 .filter(move |label| stated.contains(&label.as_str()))
         })
     });
-    // What a mark is one of in its cell is a thing where something states it or an axis names
-    // it. Which of an amount's readings a mark draws is no thing.
     let stated: Vec<&str> = charts
         .iter()
         .flat_map(|chart| {
@@ -232,11 +213,9 @@ fn names_of<'a>(cards: impl Iterator<Item = &'a [Said]>) -> Vec<&'a str> {
         .collect()
 }
 
-/// The band or mark of this id in a chart that is drawn: the chart itself, or one that stands
-/// open under its head from the first.
+/// The band or mark of this id in a chart that is drawn.
 fn source_in<'a>(chart: &'a ChartModel, id: &str) -> Option<Source<'a>> {
     for axis in [&chart.x, &chart.y] {
-        // Every name on the axis: a band's own, and the names it stands under.
         let names = || {
             axis.bands()
                 .iter()
@@ -249,8 +228,6 @@ fn source_in<'a>(chart: &'a ChartModel, id: &str) -> Option<Source<'a>> {
                 card: &band.card,
                 note: &band.note,
                 fold: &band.fold,
-                // The names beside it are those of the same kind: what it lacks is read
-                // against what they state.
                 beside: names_of(
                     names()
                         .filter(|other| other.id != id && other.label == band.label)
@@ -258,16 +235,6 @@ fn source_in<'a>(chart: &'a ChartModel, id: &str) -> Option<Source<'a>> {
                 ),
             });
         }
-    }
-    if let Some(band) = chart.of_whole.iter().find(|band| band.id == id) {
-        return Some(Source {
-            at: Vec::new(),
-            written: band_written(band),
-            card: &band.card,
-            note: &band.note,
-            fold: if band.is_unfolded { &[] } else { &band.fold },
-            beside: Vec::new(),
-        });
     }
     if let Some(mark) = chart.marks.iter().find(|mark| mark.id == id) {
         let on = |place: Place, axis: &'a Axis| match place {
@@ -283,8 +250,6 @@ fn source_in<'a>(chart: &'a ChartModel, id: &str) -> Option<Source<'a>> {
             .filter_map(|band| coordinate(band))
             .chain(mark.index.iter().cloned())
             .collect();
-        // Each fixed dimension keeps its label beside its own value (`Name = value`), in the
-        // table's `Y × X` order; where a mark stands on an amount follows after.
         let mut written = at
             .iter()
             .map(|(name, value)| format!("{name} = {value}"))
@@ -311,12 +276,7 @@ fn source_in<'a>(chart: &'a ChartModel, id: &str) -> Option<Source<'a>> {
             ),
         });
     }
-    chart
-        .of_whole
-        .iter()
-        .filter(|band| band.is_unfolded)
-        .flat_map(|band| &band.fold)
-        .find_map(|under| source_in(under, id))
+    None
 }
 
 /// A point opened and found among what is drawn: the chart it is in, where it stands there
@@ -365,9 +325,6 @@ impl Fixing {
     /// The bands of an axis that stay, by their place before.
     fn kept(&self, axis: &Axis) -> Option<Vec<usize>> {
         let bands = axis.bands();
-        // A band stands at its own name and at every name it stands under: it stays where
-        // none of them is fixed at another value, is of a thing there is none of, or states
-        // that it is a thing of something else.
         let stays = |name: &Band| {
             let label = name.label.as_deref();
             let fixed = label.and_then(|label| self.value_of(label));
@@ -406,7 +363,7 @@ impl Fixing {
             .collect();
         chart.marks = marks;
         for (axis, kept) in [(&mut chart.x, kept_x), (&mut chart.y, kept_y)] {
-            if let (Axis::Bands(bands), Some(kept)) = (axis, kept) {
+            if let (Axis::Bands { bands, .. }, Some(kept)) = (axis, kept) {
                 let mut at = 0;
                 bands.retain(|_| {
                     at += 1;
@@ -419,16 +376,12 @@ impl Fixing {
                 *chart = self.narrowed(chart);
             }
         };
-        if let Axis::Bands(bands) = &mut chart.x {
+        if let Axis::Bands { bands, .. } = &mut chart.x {
             bands.iter_mut().for_each(|band| under(&mut band.fold));
         }
-        if let Axis::Bands(bands) = &mut chart.y {
+        if let Axis::Bands { bands, .. } = &mut chart.y {
             bands.iter_mut().for_each(|band| under(&mut band.fold));
         }
-        chart
-            .of_whole
-            .iter_mut()
-            .for_each(|band| under(&mut band.fold));
         chart
             .marks
             .iter_mut()
@@ -450,8 +403,6 @@ struct ClosedAxis {
 /// The axis with its closed branches drawn closed, where it has any.
 fn closed_axis<'a>(axis: &'a Axis, opened: &[String]) -> Option<ClosedAxis> {
     let bands = axis.bands();
-    // The names a band stands under, parted at the outermost one that is closed: those over
-    // it, the closed one, and those under it.
     let parted = |band: &'a Band| {
         let level = band
             .under
@@ -502,10 +453,10 @@ fn closed(chart: &ChartModel, opened: &[String]) -> ChartModel {
         }
     }
     if let Some(axis) = x {
-        chart.x = Axis::Bands(axis.bands);
+        chart.x = Axis::bands_of(chart.x.kind(), axis.bands);
     }
     if let Some(axis) = y {
-        chart.y = Axis::Bands(axis.bands);
+        chart.y = Axis::bands_of(chart.y.kind(), axis.bands);
     }
     let under = |fold: &mut Vec<ChartModel>| {
         for chart in fold.iter_mut() {
@@ -513,14 +464,10 @@ fn closed(chart: &ChartModel, opened: &[String]) -> ChartModel {
         }
     };
     for axis in [&mut chart.x, &mut chart.y] {
-        if let Axis::Bands(bands) = axis {
+        if let Axis::Bands { bands, .. } = axis {
             bands.iter_mut().for_each(|band| under(&mut band.fold));
         }
     }
-    chart
-        .of_whole
-        .iter_mut()
-        .for_each(|band| under(&mut band.fold));
     chart
         .marks
         .iter_mut()
@@ -529,13 +476,11 @@ fn closed(chart: &ChartModel, opened: &[String]) -> ChartModel {
 }
 
 /// Computes the narrowed view of `spaces` given the pressed (`fixed`) and opened (`+id`) ids.
-/// Opening expands a branch or unfolds a point's child chart in place without hiding siblings;
-/// fixing narrows every chart that shares the dimension across all spaces.
+/// Opening expands any folded `Time`/`Space`/`Concept` axis branch or unfolds a point's child
+/// chart in place without hiding siblings; fixing narrows every chart sharing the dimension.
 #[must_use]
 pub fn spaces_view(spaces: &[SpaceModel], pressed: &[String], opened: &[String]) -> SpacesView {
     let things = thing_dimensions(spaces);
-    // The charts that are drawn, each with its space: a space's own, then what is folded under
-    // what was fixed in it, after the chart that was pressed.
     let mut drawn: Vec<(usize, ChartModel)> = spaces
         .iter()
         .enumerate()
@@ -588,12 +533,6 @@ pub fn spaces_view(spaces: &[SpaceModel], pressed: &[String], opened: &[String])
         fixed.push(model);
     }
 
-    // A table folded under a point is that point's own: one of as many as its table has
-    // points. Opened, it is drawn after the table the point is in, and nothing is narrowed.
-    // Nothing above it says which point it is of, so it says that first at its own head.
-    // Several opened in one table stand in the order of their points there, whichever was
-    // opened first: each pass takes what can be found in what is drawn, the last point first,
-    // so that an earlier point's table comes to stand before it.
     let mut unfolded: Vec<String> = Vec::new();
     let mut unfolded_heads: Vec<UnfoldedHead> = Vec::new();
     loop {
@@ -606,7 +545,7 @@ pub fn spaces_view(spaces: &[SpaceModel], pressed: &[String], opened: &[String])
                     let parent_written = unfolded_heads
                         .iter()
                         .find(|(cid, ..)| *cid == chart.id)
-                        .map(|(_, _, w, _)| w.as_str());
+                        .map(|(_, _, w)| w.as_str());
                     let cumulative = match parent_written {
                         Some(prev) if !prev.is_empty() && !source.written.is_empty() => {
                             format!("{prev}, {}", source.written)
@@ -614,24 +553,15 @@ pub fn spaces_view(spaces: &[SpaceModel], pressed: &[String], opened: &[String])
                         Some(prev) if !prev.is_empty() => prev.to_owned(),
                         _ => source.written.clone(),
                     };
-                    let prepended = source.at.len();
                     let mut heads = Vec::new();
                     let fold: Vec<ChartModel> = source
                         .fold
                         .iter()
                         .cloned()
-                        .map(|mut under| {
-                            heads.push((
-                                under.id.clone(),
-                                id.clone(),
-                                cumulative.clone(),
-                                prepended,
-                            ));
-                            under.said.splice(0..0, source.at.iter().cloned());
-                            under
+                        .inspect(|under| {
+                            heads.push((under.id.clone(), id.clone(), cumulative.clone()));
                         })
                         .collect();
-                    // Where the point stands in its table: its row, then its column.
                     let band = |place: Place| match place {
                         Place::Band(at) => at,
                         Place::At(_) | Place::Span(..) => 0,
@@ -741,8 +671,7 @@ pub fn spaces_view(spaces: &[SpaceModel], pressed: &[String], opened: &[String])
     }
 }
 
-/// Returns only the spaces and charts requested in `only`, promoting folded `of_whole`
-/// sections into standalone charts when named directly.
+/// Returns only the spaces and charts requested in `only`.
 /// When `only` is empty, every space is returned unchanged.
 #[must_use]
 pub fn select_spaces(spaces: Vec<SpaceModel>, only: &[String]) -> Vec<SpaceModel> {
@@ -766,34 +695,11 @@ pub fn select_spaces(spaces: Vec<SpaceModel>, only: &[String]) -> Vec<SpaceModel
             continue;
         }
 
-        let mut charts = Vec::new();
-        for chart in space.charts {
-            if wanted.contains(&chart.id.as_str()) {
-                charts.push(chart);
-                continue;
-            }
-            let mut promoted = Vec::new();
-            let mut keep_parent = false;
-            for band in &chart.of_whole {
-                let band_wanted = wanted.contains(&band.id.as_str());
-                if band_wanted && !band.fold.is_empty() {
-                    promoted.extend(band.fold.iter().cloned());
-                } else if band_wanted {
-                    keep_parent = true;
-                } else {
-                    for sub in &band.fold {
-                        if wanted.contains(&sub.id.as_str()) {
-                            promoted.push(sub.clone());
-                        }
-                    }
-                }
-            }
-            if keep_parent {
-                charts.push(chart);
-            } else {
-                charts.extend(promoted);
-            }
-        }
+        let charts: Vec<ChartModel> = space
+            .charts
+            .into_iter()
+            .filter(|chart| wanted.contains(&chart.id.as_str()))
+            .collect();
 
         if !charts.is_empty() {
             selected.push(SpaceModel {
@@ -810,7 +716,7 @@ pub fn select_spaces(spaces: Vec<SpaceModel>, only: &[String]) -> Vec<SpaceModel
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chart::{Shape, Tone, named, said};
+    use crate::chart::{AxisKind, named, said};
 
     fn id_band(label: &str, value: &str, card: Vec<Said>) -> Band {
         Band {
@@ -832,42 +738,14 @@ mod tests {
             charts: vec![ChartModel {
                 id: "by-kind".to_owned(),
                 title: "Account \u{d7} Kind".to_owned(),
-                said: Vec::new(),
-                of_whole: Vec::new(),
-                x: Axis::Bands(vec![named("Kind", "Asset"), named("Kind", "Liability")]),
-                y: Axis::Bands(vec![
+                x: Axis::concept(vec![named("Kind", "Asset"), named("Kind", "Liability")]),
+                y: Axis::concept(vec![
                     id_band("Account", "cash", vec![said("Owner", "alice")]),
                     id_band("Account", "loan", vec![]),
                 ]),
                 marks: vec![
-                    Mark {
-                        id: "m-cash".to_owned(),
-                        x: Place::Band(0),
-                        y: Place::Band(0),
-                        shape: Shape::Filled,
-                        tone: Tone::Plain,
-                        text: None,
-                        amount: None,
-                        needs_attention: false,
-                        index: Vec::new(),
-                        card: Vec::new(),
-                        note: Vec::new(),
-                        fold: Vec::new(),
-                    },
-                    Mark {
-                        id: "m-loan".to_owned(),
-                        x: Place::Band(1),
-                        y: Place::Band(1),
-                        shape: Shape::Filled,
-                        tone: Tone::Plain,
-                        text: None,
-                        amount: None,
-                        needs_attention: false,
-                        index: Vec::new(),
-                        card: Vec::new(),
-                        note: Vec::new(),
-                        fold: Vec::new(),
-                    },
+                    Mark::at("m-cash", Place::Band(0), Place::Band(0)),
+                    Mark::at("m-loan", Place::Band(1), Place::Band(1)),
                 ],
             }],
         };
@@ -878,10 +756,8 @@ mod tests {
             charts: vec![ChartModel {
                 id: "owner-items".to_owned(),
                 title: "Owner \u{d7} Item".to_owned(),
-                said: Vec::new(),
-                of_whole: Vec::new(),
-                x: Axis::Bands(vec![named("Item", "x")]),
-                y: Axis::Bands(vec![
+                x: Axis::concept(vec![named("Item", "x")]),
+                y: Axis::concept(vec![
                     id_band("Owner", "alice", vec![]),
                     id_band("Owner", "bob", vec![]),
                 ]),
@@ -908,37 +784,85 @@ mod tests {
     }
 
     #[test]
+    fn hierarchical_time_and_space_axes_fold_and_unfold_uniformly() {
+        let y2026 = Band::branch("2026", "Year", "2026");
+        let q4 = Band::branch("2026/Q4", "Quarter", "Q4");
+        let building = Band::branch("hq", "Building", "HQ");
+        let floor3 = Band::branch("hq/3f", "Floor", "3F");
+
+        let chart = ChartModel {
+            id: "locus-calendar".to_owned(),
+            title: "Locus \u{d7} Calendar".to_owned(),
+            x: Axis::time(vec![
+                named("Month", "Oct").with_under(vec![y2026.clone(), q4.clone()]),
+                named("Month", "Nov").with_under(vec![y2026.clone(), q4.clone()]),
+                named("Month", "Dec").with_under(vec![y2026, q4]),
+            ]),
+            y: Axis::space(vec![
+                named("Room", "Lab A").with_under(vec![building.clone(), floor3.clone()]),
+                named("Room", "Lab B").with_under(vec![building, floor3]),
+            ]),
+            marks: vec![Mark::at("m1", Place::Band(2), Place::Band(0))],
+        };
+        let spaces = vec![SpaceModel {
+            id: "s".to_owned(),
+            of: Vec::new(),
+            is_kept_whole: false,
+            charts: vec![chart],
+        }];
+
+        // Fully folded: 2026 collapses all 3 months and HQ collapses both rooms while preserving AxisKind.
+        let folded = spaces_view(&spaces, &[], &[]);
+        let drawn = &folded.spaces[0].charts[0];
+        assert_eq!(drawn.x.kind(), AxisKind::Time);
+        assert_eq!(drawn.y.kind(), AxisKind::Space);
+        assert_eq!(drawn.x.bands().len(), 1);
+        assert_eq!(drawn.x.bands()[0].id, "2026");
+        assert_eq!(drawn.y.bands().len(), 1);
+        assert_eq!(drawn.y.bands()[0].id, "hq");
+
+        // Partially opened: 2026 open reveals Q4 (still folded); hq + hq/3f open reveals both rooms.
+        let partial = spaces_view(
+            &spaces,
+            &[],
+            &["2026".to_owned(), "hq".to_owned(), "hq/3f".to_owned()],
+        );
+        let drawn = &partial.spaces[0].charts[0];
+        assert_eq!(drawn.x.bands().len(), 1);
+        assert_eq!(drawn.x.bands()[0].id, "2026/Q4");
+        assert_eq!(drawn.y.bands().len(), 2);
+
+        // Fully opened: all 3 months and both rooms visible.
+        let open_all = spaces_view(
+            &spaces,
+            &[],
+            &[
+                "2026".to_owned(),
+                "2026/Q4".to_owned(),
+                "hq".to_owned(),
+                "hq/3f".to_owned(),
+            ],
+        );
+        let drawn = &open_all.spaces[0].charts[0];
+        assert_eq!(drawn.x.bands().len(), 3);
+        assert_eq!(drawn.y.bands().len(), 2);
+    }
+
+    #[test]
     fn opening_a_mark_unfolds_its_child_chart_in_place() {
         let child = ChartModel {
             id: "detail".to_owned(),
             title: "Detail".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("Col", "c1")]),
-            y: Axis::Bands(vec![named("Row", "r1")]),
+            x: Axis::concept(vec![named("Col", "c1")]),
+            y: Axis::concept(vec![named("Row", "r1")]),
             marks: Vec::new(),
         };
         let parent = ChartModel {
             id: "parent".to_owned(),
             title: "Parent".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(vec![named("X", "x1")]),
-            y: Axis::Bands(vec![named("Y", "y1")]),
-            marks: vec![Mark {
-                id: "m1".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Filled,
-                tone: Tone::Plain,
-                text: None,
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: Vec::new(),
-                note: Vec::new(),
-                fold: vec![child],
-            }],
+            x: Axis::concept(vec![named("X", "x1")]),
+            y: Axis::concept(vec![named("Y", "y1")]),
+            marks: vec![Mark::at("m1", Place::Band(0), Place::Band(0)).with_fold(vec![child])],
         };
         let spaces = vec![SpaceModel {
             id: "s".to_owned(),
@@ -957,34 +881,26 @@ mod tests {
     }
 
     #[test]
-    fn select_spaces_filters_by_space_chart_and_of_whole_folds() {
-        let sub = ChartModel {
-            id: "sub".to_owned(),
-            title: "Sub".to_owned(),
-            said: Vec::new(),
-            of_whole: Vec::new(),
-            x: Axis::Bands(Vec::new()),
-            y: Axis::Bands(Vec::new()),
+    fn select_spaces_filters_by_space_and_chart_id() {
+        let a = ChartModel {
+            id: "a".to_owned(),
+            title: "A".to_owned(),
+            x: Axis::concept(Vec::new()),
+            y: Axis::concept(Vec::new()),
             marks: Vec::new(),
         };
-        let main = ChartModel {
-            id: "main".to_owned(),
-            title: "Main".to_owned(),
-            said: Vec::new(),
-            of_whole: vec![Band {
-                id: "whole".to_owned(),
-                fold: vec![sub.clone()],
-                ..Band::default()
-            }],
-            x: Axis::Bands(Vec::new()),
-            y: Axis::Bands(Vec::new()),
+        let b = ChartModel {
+            id: "b".to_owned(),
+            title: "B".to_owned(),
+            x: Axis::concept(Vec::new()),
+            y: Axis::concept(Vec::new()),
             marks: Vec::new(),
         };
         let spaces = vec![SpaceModel {
             id: "s1".to_owned(),
             of: Vec::new(),
             is_kept_whole: false,
-            charts: vec![main],
+            charts: vec![a.clone(), b],
         }];
 
         assert_eq!(select_spaces(spaces.clone(), &[]).len(), 1);
@@ -994,12 +910,8 @@ mod tests {
             1
         );
 
-        let promoted = select_spaces(spaces.clone(), &["whole".to_owned()]);
-        assert_eq!(promoted.len(), 1);
-        assert_eq!(promoted[0].charts, vec![sub.clone()]);
-
-        let direct_sub = select_spaces(spaces, &["sub".to_owned()]);
-        assert_eq!(direct_sub.len(), 1);
-        assert_eq!(direct_sub[0].charts, vec![sub]);
+        let only_a = select_spaces(spaces, &["a".to_owned()]);
+        assert_eq!(only_a.len(), 1);
+        assert_eq!(only_a[0].charts, vec![a]);
     }
 }

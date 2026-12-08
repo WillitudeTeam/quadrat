@@ -1,42 +1,17 @@
-//! Example Korean + English personal accounting ledger proving `quadrat` expresses subject
-//! context, monochrome print-ready hierarchical account balances, exact decimal quantities
-//! (`KRW`, `m²`), monthly cashflow bars, unavailable-source diagnostics, and MCP view shells
-//! through one unified low-entropy dimensional model with zero domain dependencies.
+//! Example Korean + English monochrome print-ready accounting ledger proving `quadrat` expresses
+//! spatial building hierarchies, calendar time folding, conceptual account taxonomies,
+//! parameterized primitive outputs (`State`, `Scalar`, `Meter`, `Badge`, `Temporal`), and MCP
+//! view shells through one pure 2-axis low-entropy algebra with zero domain dependencies.
 
 use dioxus::prelude::*;
 use quadrat_core::{
-    Axis, Band, BarScale, ChartModel, Line, Mark, Place, Quantity, Shape, SignedDirection,
-    SpaceModel, TimeSpec, Tone, VerdictTone, chart_text, figures, named, point, said,
+    Axis, AxisKind, Band, BarScale, ChartModel, Line, Mark, Output, Place, Quantity, Shape,
+    SignedDirection, SpaceModel, TimeSpec, Tone, chart_text, figures_with_kinds, named, said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
-use quadrat_ui::{PAGE_CSS, Spaces, ThemePreset, Verdict, ZOOM_LINES_CSS, quadrat_rules_css_for};
-
-fn account_band(id: &str, group: &str, name: &str, amount: &Quantity) -> Band {
-    Band {
-        id: id.to_owned(),
-        label: Some("계정".to_owned()),
-        value: Some(name.to_owned()),
-        under: vec![Band {
-            id: format!("group:{group}"),
-            label: Some("분류".to_owned()),
-            value: Some(group.to_owned()),
-            ..Band::default()
-        }],
-        figure: Some(amount.display_text()),
-        ..Band::default()
-    }
-}
+use quadrat_ui::{PAGE_CSS, Spaces, ThemePreset, ZOOM_LINES_CSS, quadrat_rules_css_for};
 
 fn balance_sheet_space() -> SpaceModel {
-    let subject = point(
-        "accounting-ledger",
-        "accounting-ledger",
-        vec![
-            said("원장", "personal-2026.beancount"),
-            said("기준 통화", "KRW"),
-        ],
-    );
-
     let apt_value = Quantity::new("\u{20a9}680,000,000")
         .with_unit("KRW")
         .with_direction(SignedDirection::Positive)
@@ -49,84 +24,101 @@ fn balance_sheet_space() -> SpaceModel {
         .with_unit("KRW")
         .with_direction(SignedDirection::Positive)
         .with_raw_decimal("24500000");
+    let cma_value = Quantity::new("\u{20a9}12,000,000")
+        .with_unit("KRW")
+        .with_direction(SignedDirection::Positive)
+        .with_raw_decimal("12000000");
+    let liquid_sum = Quantity::new("\u{20a9}36,500,000")
+        .with_unit("KRW")
+        .with_direction(SignedDirection::Positive)
+        .with_raw_decimal("36500000");
     let deposit_value = Quantity::new("\u{20a9}320,000,000")
         .with_unit("KRW")
         .with_direction(SignedDirection::Negative)
         .with_raw_decimal("-320000000");
 
-    let period = TimeSpec::Date("2026-12-01".to_owned());
+    // Calendar Time axis folding: 2026 -> { 상반기 (folded), 하반기 (open: 11월, 12월) }
+    let y2026 = Band::branch("2026", "연도", "2026");
+    let h1 = Band::branch("2026/H1", "반기", "상반기");
+    let h2 = Band::branch("2026/H2", "반기", "하반기");
+
+    // Building/Space + Account taxonomy folding on Y:
+    // 부동산 (open) -> 본관 (open) -> 강남 아파트 101호, 임대보증금 101호
+    // 유동자산 (folded, summary figure ₩36,500,000 KRW) -> 입출금 통장, CMA
+    let prop = Band::branch("prop", "분류", "부동산");
+    let main_bldg = Band::branch("prop/main", "건물", "본관");
+    let liquid = Band::branch("liquid", "분류", "유동자산").with_figure(liquid_sum.display_text());
+
     let chart = ChartModel {
         id: "balance-sheet".to_owned(),
-        title: "자산·부채 현황 \u{d7} 기준일".to_owned(),
-        said: vec![said("기준일", period.display_text()), said("통화", "KRW")],
-        of_whole: Vec::new(),
-        x: Axis::Bands(vec![named("기준", "2026-12")]),
-        y: Axis::Bands(vec![
-            account_band(
-                "Assets:RealEstate:Apt-101",
-                "Assets:RealEstate",
-                "강남 아파트 101호",
-                &apt_value,
-            ),
-            account_band(
-                "Assets:Cash:Checking",
-                "Assets:Cash",
-                "입출금 통장",
-                &cash_value,
-            ),
-            account_band(
-                "Liabilities:LeaseDeposit:Apt-101",
-                "Liabilities:LeaseDeposit",
-                "임대보증금 101호",
-                &deposit_value,
-            ),
+        title: "공간·계정 \u{d7} 기간".to_owned(),
+        x: Axis::time(vec![
+            named("월", "6월")
+                .with_id("2026-06")
+                .with_under(vec![y2026.clone(), h1]),
+            named("월", "11월")
+                .with_id("2026-11")
+                .with_under(vec![y2026.clone(), h2.clone()]),
+            named("월", "12월")
+                .with_id("2026-12")
+                .with_current(true)
+                .with_under(vec![y2026, h2]),
+        ]),
+        y: Axis::space(vec![
+            named("호실", "강남 아파트 101호")
+                .with_id("Assets:RealEstate:Apt-101")
+                .with_under(vec![prop.clone(), main_bldg.clone()])
+                .with_figure(apt_value.display_text()),
+            named("호실", "임대보증금 101호")
+                .with_id("Liabilities:LeaseDeposit:Apt-101")
+                .with_under(vec![prop, main_bldg])
+                .with_tone(Tone::Warn)
+                .with_figure(deposit_value.display_text()),
+            named("계좌", "입출금 통장")
+                .with_id("Assets:Cash:Checking")
+                .with_under(vec![liquid.clone()])
+                .with_figure(cash_value.display_text()),
+            named("계좌", "CMA")
+                .with_id("Assets:Cash:CMA")
+                .with_under(vec![liquid])
+                .with_figure(cma_value.display_text()),
         ]),
         marks: vec![
-            Mark {
-                id: "m-apt-101".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Value,
-                tone: Tone::Plain,
-                text: Some(apt_area.display_text()),
-                amount: Some(apt_value.display_text()),
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![
+            Mark::at("m-apt-h1", Place::Band(0), Place::Band(0))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("보유"),
+            Mark::at("m-apt-nov", Place::Band(1), Place::Band(0))
+                .with_quantity(&apt_area)
+                .with_card(vec![said("전용면적", apt_area.display_text())]),
+            Mark::at("m-apt-dec", Place::Band(2), Place::Band(0))
+                .with_quantity(&apt_area)
+                .with_card(vec![
                     said("전용면적", apt_area.display_text()),
                     said("평가액", apt_value.display_text()),
-                ],
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-cash".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(1),
-                shape: Shape::Filled,
-                tone: Tone::Plain,
-                text: Some("정상".to_owned()),
-                amount: Some(cash_value.display_text()),
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![said("잔액", cash_value.display_text())],
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-deposit".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(2),
-                shape: Shape::Hollow,
-                tone: Tone::Warn,
-                text: Some("만기 확인".to_owned()),
-                amount: Some(deposit_value.display_text()),
-                needs_attention: true,
-                index: Vec::new(),
-                card: vec![said("만기일", "2027-03-01")],
-                note: vec![said("메모", "갱신 여부 통지 필요")],
-                fold: Vec::new(),
-            },
+                ]),
+            Mark::at("m-dep-dec", Place::Band(2), Place::Band(1))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("만기 확인")
+                .with_amount(deposit_value.display_text())
+                .with_attention(true)
+                .with_card(vec![said("만기일", "2027-03-01")])
+                .with_note(vec![said("메모", "갱신 여부 통지 필요")]),
+            Mark::at("m-cash-nov", Place::Band(1), Place::Band(2))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("보유")
+                .with_amount(cash_value.display_text()),
+            Mark::at("m-cma-dec", Place::Band(2), Place::Band(3))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("정상")
+                .with_amount(cma_value.display_text()),
         ],
     };
 
@@ -134,15 +126,11 @@ fn balance_sheet_space() -> SpaceModel {
         id: "balance-sheet".to_owned(),
         of: vec![said("원장", "personal-2026")],
         is_kept_whole: true,
-        charts: vec![subject, chart],
+        charts: vec![chart],
     }
 }
 
 fn cashflow_space() -> SpaceModel {
-    let period = TimeSpec::Period {
-        start: "2026-01".to_owned(),
-        end: "2026-12".to_owned(),
-    };
     let income = Quantity::new("+\u{20a9}8,400,000")
         .with_unit("KRW")
         .with_direction(SignedDirection::Positive)
@@ -157,11 +145,12 @@ fn cashflow_space() -> SpaceModel {
         .with_raw_decimal("3450000");
 
     let scale = BarScale::spanning([8_400_000.0, -4_950_000.0, 3_450_000.0]);
-    let chart = figures(
+    let chart = figures_with_kinds(
         "monthly-cashflow",
         "월간 현금흐름 (Monthly Cashflow)",
+        AxisKind::Concept,
+        AxisKind::Concept,
         "KRW",
-        vec![said("기간", period.display_text())],
         vec![
             Line::new("수입 (Income)", income.display_text()).bar(
                 scale.map(|s| s.bar(0.0, 8_400_000.0)),
@@ -190,125 +179,61 @@ fn cashflow_space() -> SpaceModel {
 }
 
 fn source_diagnostics_space() -> SpaceModel {
+    let period = TimeSpec::Period {
+        start: "2026-01".to_owned(),
+        end: "2026-12".to_owned(),
+    };
+
     let chart = ChartModel {
         id: "source-diagnostics".to_owned(),
         title: "수집 원천 \u{d7} 상태".to_owned(),
-        said: vec![said("파일", "bank-2026-12.csv")],
-        of_whole: Vec::new(),
-        x: Axis::Bands(vec![named("상태", "상태")]),
-        y: Axis::Bands(vec![
-            Band {
-                id: "src:completeness".to_owned(),
-                label: Some("항목".to_owned()),
-                value: Some("완전성".to_owned()),
-                tone: Tone::Fail,
-                figure: Some("은행 거래내역 CSV를 찾지 못했습니다.".to_owned()),
-                ..Band::default()
-            },
-            Band {
-                id: "src:reason".to_owned(),
-                label: Some("항목".to_owned()),
-                value: Some("원인".to_owned()),
-                tone: Tone::Warn,
-                figure: Some("open failed: bank-2026-12.csv not found".to_owned()),
-                ..Band::default()
-            },
-            Band {
-                id: "src:path".to_owned(),
-                label: Some("항목".to_owned()),
-                value: Some("경로".to_owned()),
-                figure: Some("~/ledger/imports/bank-2026-12.csv".to_owned()),
-                ..Band::default()
-            },
-            Band {
-                id: "src:config".to_owned(),
-                label: Some("항목".to_owned()),
-                value: Some("설정".to_owned()),
-                figure: Some("import_dir = \"~/ledger/imports\"".to_owned()),
-                ..Band::default()
-            },
-            Band {
-                id: "src:action".to_owned(),
-                label: Some("항목".to_owned()),
-                value: Some("조치".to_owned()),
-                figure: Some("CSV 파일을 지정 경로에 두고 다시 실행".to_owned()),
-                ..Band::default()
-            },
+        x: Axis::concept(vec![named("상태", "판정")]),
+        y: Axis::concept(vec![
+            named("항목", "대사")
+                .with_id("src:reconcile")
+                .with_tone(Tone::Warn)
+                .with_figure("personal-2026.beancount"),
+            named("항목", "기준 기간")
+                .with_id("src:period")
+                .with_figure("KRW"),
+            named("항목", "완전성")
+                .with_id("src:completeness")
+                .with_tone(Tone::Fail)
+                .with_figure("은행 거래내역 CSV를 찾지 못했습니다."),
+            named("항목", "원인")
+                .with_id("src:reason")
+                .with_tone(Tone::Warn)
+                .with_figure("open failed: bank-2026-12.csv not found"),
+            named("항목", "경로")
+                .with_id("src:path")
+                .with_figure("~/ledger/imports/bank-2026-12.csv"),
         ]),
         marks: vec![
-            Mark {
-                id: "m-src-completeness".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Hollow,
-                tone: Tone::Fail,
-                text: Some("미수집".to_owned()),
-                amount: None,
-                needs_attention: true,
-                index: Vec::new(),
-                card: vec![said("완전성", "Unavailable")],
-                note: vec![said("요약", "은행 자동 수집 데이터를 불러올 수 없습니다.")],
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-src-reason".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(1),
-                shape: Shape::Filled,
-                tone: Tone::Warn,
-                text: Some("오류".to_owned()),
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![said("오류", "ENOENT")],
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-src-path".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(2),
-                shape: Shape::Value,
-                tone: Tone::Dim,
-                text: Some("CSV".to_owned()),
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: Vec::new(),
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-src-config".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(3),
-                shape: Shape::Value,
-                tone: Tone::Dim,
-                text: Some("config".to_owned()),
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: Vec::new(),
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-src-action".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(4),
-                shape: Shape::Hollow,
-                tone: Tone::Warn,
-                text: Some("필요".to_owned()),
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: Vec::new(),
-                note: vec![said(
-                    "안내",
-                    "내보낸 CSV 파일을 지정된 경로에 두고 다시 실행하세요.",
-                )],
-                fold: Vec::new(),
-            },
+            Mark::at("m-src-reconcile", Place::Band(0), Place::Band(0))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("미대사"),
+            Mark::at("m-src-period", Place::Band(0), Place::Band(1)).with_time(&period),
+            Mark::at("m-src-completeness", Place::Band(0), Place::Band(2))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Fail)
+                .with_text("미수집")
+                .with_attention(true)
+                .with_card(vec![said("완전성", "Unavailable")])
+                .with_note(vec![said(
+                    "요약",
+                    "은행 자동 수집 데이터를 불러올 수 없습니다.",
+                )]),
+            Mark::at("m-src-reason", Place::Band(0), Place::Band(3))
+                .with_output(Output::Scalar)
+                .with_tone(Tone::Warn)
+                .with_text("ENOENT"),
+            Mark::at("m-src-path", Place::Band(0), Place::Band(4))
+                .with_output(Output::Scalar)
+                .with_tone(Tone::Dim)
+                .with_text("CSV"),
         ],
     };
 
@@ -338,13 +263,14 @@ pub fn render_ledger() -> (String, String, String) {
     let body = dioxus_ssr::render_element(rsx! {
         div { class: "w-page",
             Spaces {
+                title: Some("accounting-ledger".to_owned()),
                 spaces,
-                lead: rsx! {
-                    Verdict {
-                        word: "미대사".to_owned(),
-                        tone: VerdictTone::Warn,
-                    }
-                },
+                open: vec![
+                    "+2026".to_owned(),
+                    "+2026/H2".to_owned(),
+                    "+prop".to_owned(),
+                    "+prop/main".to_owned(),
+                ],
             }
         }
     });
@@ -386,13 +312,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accounting_ledger_renders_korean_monochrome_print_and_source_diagnostics() {
+    fn accounting_ledger_renders_korean_monochrome_print_and_triadic_folding() {
         let (page_html, mcp_html, outline) = render_ledger();
         assert!(page_html.starts_with("<!doctype html>\n<html lang=\"ko\" data-theme=\"light\">"));
+        assert!(page_html.contains("<h1 class=\"w-universe-title\">accounting-ledger</h1>"));
         assert!(page_html.contains("word-break: keep-all;"));
         assert!(page_html.contains("@media print"));
-        assert!(page_html.contains("data-point=\"true\""));
-        assert!(page_html.contains("data-space=\"source-diagnostics\""));
+        assert!(page_html.contains("data-axis-kind=\"time\""));
+        assert!(page_html.contains("data-axis-kind=\"space\""));
+        assert!(page_html.contains("data-axis-kind=\"concept\""));
+        assert!(page_html.contains("data-opens=\"2026/H1\""));
+        assert!(page_html.contains("data-opens=\"liquid\""));
         assert!(page_html.contains("강남 아파트 101호"));
         assert!(page_html.contains("84.95 m\u{b2}"));
         assert!(page_html.contains("\u{20a9}680,000,000 KRW"));
@@ -402,9 +332,9 @@ mod tests {
         assert!(mcp_html.contains("validateHostHandshake"));
         assert!(mcp_html.contains("accounting_ledger_page"));
 
-        assert!(outline.contains("accounting-ledger [accounting-ledger]"));
-        assert!(outline.contains("자산·부채 현황 \u{d7} 기준일 [balance-sheet]"));
-        assert!(outline.contains("Assets:RealEstate"));
+        assert!(outline.contains("공간·계정 \u{d7} 기간 [balance-sheet]"));
+        assert!(outline.contains("across (time):"));
+        assert!(outline.contains("down (space):"));
         assert!(outline.contains("월간 현금흐름 (Monthly Cashflow) [monthly-cashflow]"));
         assert!(outline.contains("수집 원천 \u{d7} 상태 [source-diagnostics]"));
     }

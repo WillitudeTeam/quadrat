@@ -1,118 +1,138 @@
-//! Example quant monitoring board proving `quadrat` expresses subject context, freshness,
-//! completeness, multi-space matrices, signed PnL bars, nested folds, and MCP view shells
-//! through one unified low-entropy dimensional model with zero domain crate dependencies.
+//! Example quant monitoring board proving `quadrat` expresses spatial locus hierarchies,
+//! calendar time folding, conceptual taxonomies, parameterized primitive outputs (`State`,
+//! `Scalar`, `Meter`, `Badge`, `Temporal`), nested folds, and MCP view shells through one
+//! pure 2-axis low-entropy algebra with zero domain crate dependencies.
 
 use dioxus::prelude::*;
 use quadrat_core::{
-    Axis, Band, BarScale, ChartModel, Line, Mark, Place, Quantity, RecordedInstant, Shape,
-    SignedDirection, SpaceModel, Tone, VerdictTone, chart_text, figures, format_age, named, point,
-    said,
+    Axis, AxisKind, Band, BarScale, ChartModel, Line, Mark, Output, Place, Quantity,
+    RecordedInstant, Shape, SignedDirection, SpaceModel, Tone, chart_text, figures_with_kinds,
+    named, said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
 use quadrat_ui::{
-    InteractivePeek, PAGE_CSS, Spaces, ThemePreset, Verdict, ZOOM_LINES_CSS, quadrat_rules_css_for,
+    InteractivePeek, PAGE_CSS, Spaces, ThemePreset, ZOOM_LINES_CSS, quadrat_rules_css_for,
 };
 
-fn strategy_status_space() -> SpaceModel {
-    let subject = point(
-        "quant-board",
-        "quant-board",
-        vec![said("Book", "demo-live"), said("Strategies", "2")],
-    );
+fn operations_space() -> SpaceModel {
+    // Taxonomy-like Concept axis hierarchy: Risk (expanded) and Compliance (folded)
+    let risk = Band::branch("risk", "Group", "Risk");
+    let compliance = Band::branch("compliance", "Group", "Compliance");
 
     let gate_detail = ChartModel {
         id: "gate-detail".to_owned(),
-        title: "Gate \u{d7} Result".to_owned(),
-        said: vec![said("Window", "2026-Q4")],
-        of_whole: Vec::new(),
-        x: Axis::Bands(vec![named("Result", "Check")]),
-        y: Axis::Bands(vec![
-            named("Gate", "TCA slip"),
-            named("Gate", "Max drawdown"),
+        title: "Gate \u{d7} Check".to_owned(),
+        x: Axis::concept(vec![named("Check", "2026-Q4")]),
+        y: Axis::concept(vec![
+            named("Gate", "TCA slip").with_under(vec![risk.clone()]),
+            named("Gate", "Max drawdown").with_under(vec![risk]),
+            named("Gate", "Audit log").with_under(vec![compliance]),
         ]),
         marks: vec![
-            Mark {
-                id: "g-tca".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Filled,
-                tone: Tone::Accent,
-                text: Some("1.8 bps".to_owned()),
-                amount: Some("1.8 bps".to_owned()),
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![said("Limit", "3.0 bps")],
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "g-dd".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(1),
-                shape: Shape::Hollow,
-                tone: Tone::Warn,
-                text: Some("Review".to_owned()),
-                amount: Some("-4.2%".to_owned()),
-                needs_attention: true,
-                index: Vec::new(),
-                card: vec![said("Cap", "-5.0%")],
-                note: vec![said("Note", "Approaching review band")],
-                fold: Vec::new(),
-            },
+            Mark::at("g-tca", Place::Band(0), Place::Band(0))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("1.8 bps")
+                .with_amount("1.8 bps")
+                .with_card(vec![said("Limit", "3.0 bps")]),
+            Mark::at("g-dd", Place::Band(0), Place::Band(1))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("Review")
+                .with_amount("-4.2%")
+                .with_attention(true)
+                .with_card(vec![said("Cap", "-5.0%")])
+                .with_note(vec![said("Note", "Approaching review band")]),
+            Mark::at("g-audit", Place::Band(0), Place::Band(2))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("Verified"),
         ],
     };
 
+    // Calendar-like Time axis hierarchy: 2026 -> { Q3 (folded), Q4 (expanded: Nov, Dec) }
+    let y2026 = Band::branch("2026", "Year", "2026");
+    let q3 = Band::branch("2026/Q3", "Quarter", "Q3");
+    let q4 = Band::branch("2026/Q4", "Quarter", "Q4");
+
+    // Building/region-like Space axis hierarchy: Asia -> Tokyo -> nodes; Europe (folded)
+    let asia = Band::branch("asia", "Region", "Asia");
+    let tokyo = Band::branch("asia/tyo", "Venue", "Tokyo");
+    let europe = Band::branch("eu", "Region", "Europe");
+    let london = Band::branch("eu/lon", "Venue", "London");
+
+    let ret_pos = Quantity::new("+1.42%").with_direction(SignedDirection::Positive);
+    let ret_neg = Quantity::new("-0.64%").with_direction(SignedDirection::Negative);
+
     let matrix = ChartModel {
-        id: "strategy-matrix".to_owned(),
-        title: "Strategy \u{d7} Stage".to_owned(),
-        said: Vec::new(),
-        of_whole: Vec::new(),
-        x: Axis::Bands(vec![
-            named("Stage", "Research"),
-            named("Stage", "Probe"),
-            named("Stage", "Live"),
+        id: "locus-calendar".to_owned(),
+        title: "Locus \u{d7} Calendar".to_owned(),
+        x: Axis::time(vec![
+            named("Month", "Aug")
+                .with_id("2026-08")
+                .with_under(vec![y2026.clone(), q3.clone()]),
+            named("Month", "Sep")
+                .with_id("2026-09")
+                .with_under(vec![y2026.clone(), q3]),
+            named("Month", "Nov")
+                .with_id("2026-11")
+                .with_under(vec![y2026.clone(), q4.clone()]),
+            named("Month", "Dec")
+                .with_id("2026-12")
+                .with_current(true)
+                .with_under(vec![y2026, q4]),
         ]),
-        y: Axis::Bands(vec![
-            named("Strategy", "mean-rev-v2"),
-            named("Strategy", "carry-asia"),
+        y: Axis::space(vec![
+            named("Node", "mean-rev-v2").with_under(vec![asia.clone(), tokyo.clone()]),
+            named("Node", "carry-asia").with_under(vec![asia, tokyo]),
+            named("Node", "stat-arb-eu").with_under(vec![europe, london]),
         ]),
         marks: vec![
-            Mark {
-                id: "m-mr-live".to_owned(),
-                x: Place::Band(2),
-                y: Place::Band(0),
-                shape: Shape::Filled,
-                tone: Tone::Accent,
-                text: None,
-                amount: Some("+1.42%".to_owned()),
-                needs_attention: false,
-                index: vec![said("Strategy", "mean-rev-v2")],
-                card: vec![said("Sharpe", "1.85"), said("Status", "Active")],
-                note: Vec::new(),
-                fold: vec![gate_detail],
-            },
-            Mark {
-                id: "m-carry-probe".to_owned(),
-                x: Place::Band(1),
-                y: Place::Band(1),
-                shape: Shape::Hollow,
-                tone: Tone::Warn,
-                text: None,
-                amount: Some("-0.64%".to_owned()),
-                needs_attention: true,
-                index: vec![said("Strategy", "carry-asia")],
-                card: vec![said("Sharpe", "0.72"), said("Status", "Review")],
-                note: vec![said("Action", "Inspect slippage before ramp")],
-                fold: Vec::new(),
-            },
+            Mark::at("m-mr-q3", Place::Band(1), Place::Band(0))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("Pass"),
+            Mark::at("m-mr-nov", Place::Band(2), Place::Band(0))
+                .with_quantity(&ret_pos)
+                .with_tone(Tone::Accent),
+            Mark::at("m-mr-dec", Place::Band(3), Place::Band(0))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Accent)
+                .with_amount("+1.42%")
+                .with_index(vec![said("Node", "mean-rev-v2")])
+                .with_card(vec![said("Sharpe", "1.85"), said("Status", "Live")])
+                .with_fold(vec![gate_detail]),
+            Mark::at("m-carry-nov", Place::Band(2), Place::Band(1))
+                .with_quantity(&ret_neg)
+                .with_tone(Tone::Warn),
+            Mark::at("m-carry-dec", Place::Band(3), Place::Band(1))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("Review")
+                .with_amount("-0.64%")
+                .with_attention(true)
+                .with_index(vec![said("Node", "carry-asia")])
+                .with_card(vec![said("Sharpe", "0.72"), said("Status", "Review")])
+                .with_note(vec![said("Action", "Inspect slippage before ramp")]),
+            Mark::at("m-eu-dec", Place::Band(3), Place::Band(2))
+                .with_output(Output::State)
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_text("Idle"),
         ],
     };
 
     SpaceModel {
-        id: "status".to_owned(),
-        of: vec![said("Desk", "quant-demo")],
+        id: "operations".to_owned(),
+        of: vec![said("Book", "demo-live")],
         is_kept_whole: true,
-        charts: vec![subject, matrix],
+        charts: vec![matrix],
     }
 }
 
@@ -127,11 +147,12 @@ fn pnl_bars_space() -> SpaceModel {
         .with_raw_decimal("-6200.00");
 
     let scale = BarScale::spanning([25_400.0, -6_200.0]);
-    let chart = figures(
+    let mut chart = figures_with_kinds(
         "pnl-bars",
-        "Strategy Net PnL",
+        "Net PnL (30d)",
+        AxisKind::Concept,
+        AxisKind::Concept,
         "USD",
-        vec![said("Window", "30d")],
         vec![
             Line::new("mean-rev-v2", pnl_a.display_text()).bar(
                 scale.map(|s| s.bar(0.0, 25_400.0)),
@@ -145,13 +166,12 @@ fn pnl_bars_space() -> SpaceModel {
         ],
     );
 
-    let mut chart = chart;
-    if let Axis::Bands(bands) = &mut chart.y
+    if let Some(bands) = chart.y.bands_mut()
         && let Some(first) = bands.first_mut()
     {
         first.under = vec![Band {
-            id: "desk:alpha".to_owned(),
-            label: Some("Desk".to_owned()),
+            id: "group:alpha".to_owned(),
+            label: Some("Sleeve".to_owned()),
             value: Some("Alpha".to_owned()),
             ..Band::default()
         }];
@@ -167,82 +187,52 @@ fn pnl_bars_space() -> SpaceModel {
 
 fn observation_space() -> SpaceModel {
     let last_read = RecordedInstant::from_nanos(1_796_126_710 * 1_000_000_000);
-    let age = format_age(last_read.epoch_secs + 4 * 60, last_read.epoch_secs);
+    let now_secs = last_read.epoch_secs + 4 * 60;
 
     let chart = ChartModel {
         id: "observation".to_owned(),
         title: "Observation \u{d7} State".to_owned(),
-        said: vec![said("Feed", "venue-b")],
-        of_whole: Vec::new(),
-        x: Axis::Bands(vec![named("State", "Reading")]),
-        y: Axis::Bands(vec![
-            Band {
-                id: "obs:last-read".to_owned(),
-                label: Some("Observation".to_owned()),
-                value: Some("Last read".to_owned()),
-                figure: Some(last_read.as_written.clone()),
-                ..Band::default()
-            },
-            Band {
-                id: "obs:refresh".to_owned(),
-                label: Some("Observation".to_owned()),
-                value: Some("Refresh".to_owned()),
-                tone: Tone::Warn,
-                figure: Some("venue-b snapshot timeout".to_owned()),
-                ..Band::default()
-            },
-            Band {
-                id: "obs:completeness".to_owned(),
-                label: Some("Observation".to_owned()),
-                value: Some("Completeness".to_owned()),
-                tone: Tone::Warn,
-                figure: Some("secondary venue feed delayed 45s".to_owned()),
-                ..Band::default()
-            },
+        x: Axis::concept(vec![named("State", "Reading")]),
+        y: Axis::concept(vec![
+            named("Observation", "Book")
+                .with_id("obs:book")
+                .with_figure("demo-live"),
+            named("Observation", "Last read")
+                .with_id("obs:last-read")
+                .with_figure(last_read.as_written.clone()),
+            named("Observation", "Refresh")
+                .with_id("obs:refresh")
+                .with_tone(Tone::Warn)
+                .with_figure("venue-b snapshot timeout"),
+            named("Observation", "Completeness")
+                .with_id("obs:completeness")
+                .with_tone(Tone::Warn)
+                .with_figure("secondary venue feed delayed 45s"),
         ]),
         marks: vec![
-            Mark {
-                id: "m-obs-last-read".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(0),
-                shape: Shape::Filled,
-                tone: Tone::Dim,
-                text: Some(age.clone()),
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![said("Recorded", last_read.as_written), said("Age", age)],
-                note: Vec::new(),
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-obs-refresh".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(1),
-                shape: Shape::Hollow,
-                tone: Tone::Warn,
-                text: Some("Failed".to_owned()),
-                amount: None,
-                needs_attention: true,
-                index: Vec::new(),
-                card: vec![said("Status", "Stale")],
-                note: vec![said("Reason", "venue-b snapshot timeout")],
-                fold: Vec::new(),
-            },
-            Mark {
-                id: "m-obs-completeness".to_owned(),
-                x: Place::Band(0),
-                y: Place::Band(2),
-                shape: Shape::Hollow,
-                tone: Tone::Warn,
-                text: Some("Partial".to_owned()),
-                amount: None,
-                needs_attention: false,
-                index: Vec::new(),
-                card: vec![said("Completeness", "Partial")],
-                note: vec![said("Note", "secondary venue feed delayed 45s")],
-                fold: Vec::new(),
-            },
+            Mark::at("m-obs-book", Place::Band(0), Place::Band(0))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("Review")
+                .with_attention(true),
+            Mark::at("m-obs-last-read", Place::Band(0), Place::Band(1))
+                .with_instant(&last_read, now_secs),
+            Mark::at("m-obs-refresh", Place::Band(0), Place::Band(2))
+                .with_output(Output::Badge)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("Failed")
+                .with_attention(true)
+                .with_card(vec![said("Feed", "venue-b")])
+                .with_note(vec![said("Reason", "venue-b snapshot timeout")]),
+            Mark::at("m-obs-completeness", Place::Band(0), Place::Band(3))
+                .with_output(Output::State)
+                .with_shape(Shape::Hollow)
+                .with_tone(Tone::Warn)
+                .with_text("Partial")
+                .with_card(vec![said("Completeness", "Partial")])
+                .with_note(vec![said("Note", "secondary venue feed delayed 45s")]),
         ],
     };
 
@@ -257,11 +247,7 @@ fn observation_space() -> SpaceModel {
 /// Renders the full standalone HTML page, MCP view shell HTML, and text outline.
 #[must_use]
 pub fn render_board() -> (String, String, String) {
-    let spaces = vec![
-        strategy_status_space(),
-        pnl_bars_space(),
-        observation_space(),
-    ];
+    let spaces = vec![operations_space(), pnl_bars_space(), observation_space()];
     let outline = spaces
         .iter()
         .flat_map(|s| &s.charts)
@@ -272,15 +258,16 @@ pub fn render_board() -> (String, String, String) {
     let body = dioxus_ssr::render_element(rsx! {
         div { class: "w-page",
             Spaces {
+                title: Some("quant-board".to_owned()),
                 spaces,
-                open: vec!["+m-mr-live".to_owned()],
-                lead: rsx! {
-                    Verdict {
-                        word: "Review".to_owned(),
-                        tone: VerdictTone::Warn,
-                        needs_attention: true,
-                    }
-                },
+                open: vec![
+                    "+2026".to_owned(),
+                    "+2026/Q4".to_owned(),
+                    "+asia".to_owned(),
+                    "+asia/tyo".to_owned(),
+                    "+m-mr-dec".to_owned(),
+                    "+risk".to_owned(),
+                ],
             }
         }
     });
@@ -304,7 +291,6 @@ pub fn render_board() -> (String, String, String) {
         waiting_text: "Loading quant board\u{2026}",
     });
 
-    // Verify InteractivePeek context compiles and renders cleanly alongside the board.
     let _ = InteractivePeek(true);
 
     (page_html, mcp_html, outline)
@@ -328,23 +314,27 @@ mod tests {
     fn quant_board_renders_valid_html_mcp_shell_and_text_outline() {
         let (page_html, mcp_html, outline) = render_board();
         assert!(page_html.starts_with("<!doctype html>"));
-        assert!(page_html.contains("class=\"w-spaces\""));
-        assert!(page_html.contains("data-point=\"true\""));
-        assert!(page_html.contains("data-space=\"observation\""));
-        assert!(page_html.contains("data-needs-attention=\"true\""));
-        assert!(page_html.contains("role=\"table\""));
+        assert!(page_html.contains("<h1 class=\"w-universe-title\">quant-board</h1>"));
+        assert!(page_html.contains("data-axis-kind=\"time\""));
+        assert!(page_html.contains("data-axis-kind=\"space\""));
+        assert!(page_html.contains("data-axis-kind=\"concept\""));
+        assert!(page_html.contains("data-opens=\"2026/Q3\""));
+        assert!(page_html.contains("data-opens=\"eu\""));
+        assert!(page_html.contains("data-output=\"badge\""));
+        assert!(page_html.contains("data-output=\"scalar\""));
+        assert!(page_html.contains("data-output=\"temporal\""));
+        assert!(page_html.contains("data-output=\"meter\""));
         assert!(page_html.contains("+$25,400 USD"));
         assert!(page_html.contains("2026-12-01T12:05:10Z"));
-        assert!(page_html.contains("secondary venue feed delayed 45s"));
         assert!(!page_html.contains("text-transform"));
 
         assert!(mcp_html.contains("validateHostHandshake"));
         assert!(mcp_html.contains("quant_board_page"));
 
-        assert!(outline.contains("quant-board [quant-board]: Book demo-live, Strategies 2"));
-        assert!(outline.contains("Strategy \u{d7} Stage [strategy-matrix]"));
-        assert!(outline.contains("(needs attention)"));
-        assert!(outline.contains("Gate \u{d7} Result [gate-detail]"));
+        assert!(outline.contains("Locus \u{d7} Calendar [locus-calendar]"));
+        assert!(outline.contains("across (time):"));
+        assert!(outline.contains("down (space):"));
+        assert!(outline.contains("Gate \u{d7} Check [gate-detail]"));
         assert!(outline.contains("Observation \u{d7} State [observation]"));
         assert!(outline.contains("secondary venue feed delayed 45s"));
     }

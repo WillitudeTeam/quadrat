@@ -11,7 +11,6 @@ pub mod motion;
 pub mod page;
 pub mod theme;
 pub mod touch;
-pub mod verdict;
 
 pub use chart::{CHART_CSS, Chart, InteractivePeek, Spaces, drawn_together};
 #[cfg(feature = "latin-faces")]
@@ -25,7 +24,6 @@ pub use theme::{
     MONOCHROME_THEME_CSS, PRINT_CSS, THEME_CSS, ThemePreference, ThemePreset,
 };
 pub use touch::{Touch, Touches, use_touches};
-pub use verdict::{VERDICT_CSS, Verdict, VerdictTone};
 
 /// Every stylesheet rule carried by `quadrat-ui` for the default theme, without embedded
 /// font faces.
@@ -38,7 +36,7 @@ pub fn quadrat_rules_css() -> String {
 /// [`KOREAN_FONT_CSS`].
 #[must_use]
 pub fn quadrat_rules_css_for(preset: ThemePreset, korean_fonts: bool) -> String {
-    let mut parts = vec![preset.css(), VERDICT_CSS, CHART_CSS, MOTION_CSS];
+    let mut parts = vec![preset.css(), CHART_CSS, MOTION_CSS];
     if korean_fonts {
         parts.insert(1, KOREAN_FONT_CSS);
     }
