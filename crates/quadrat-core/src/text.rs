@@ -61,13 +61,18 @@ fn pairs(said: &[Said], between: &str) -> String {
 }
 
 fn write_chart(out: &mut String, chart: &ChartModel, depth: usize) {
-    let _ = writeln!(out, "{}{} [{}]", pad(depth), chart.title, chart.id);
+    let title = chart.display_title();
+    let _ = writeln!(out, "{}{title} [{}]", pad(depth), chart.id);
     for (way, axis) in [("across", &chart.x), ("down", &chart.y)] {
         let kind = axis.kind().as_slug();
         match axis {
             Axis::Bands { bands, .. } if bands.is_empty() => {}
-            Axis::Bands { bands, .. } => {
-                let _ = writeln!(out, "{}{way} ({kind}):", pad(depth + 1));
+            Axis::Bands { name, bands, .. } => {
+                if name.is_empty() {
+                    let _ = writeln!(out, "{}{way} ({kind}):", pad(depth + 1));
+                } else {
+                    let _ = writeln!(out, "{}{way} ({kind}, {name}):", pad(depth + 1));
+                }
                 for band in bands {
                     write_band(out, band, depth + 2);
                 }

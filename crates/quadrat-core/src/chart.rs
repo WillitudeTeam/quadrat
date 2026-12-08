@@ -263,12 +263,25 @@ pub struct RealAxis {
     pub is_signed: bool,
 }
 
+impl RealAxis {
+    /// Returns the percent coordinate of the `"0"` tick when present on this scale.
+    #[must_use]
+    pub fn zero_pct(&self) -> Option<f64> {
+        self.ticks
+            .iter()
+            .find(|(_, label)| label.trim() == "0")
+            .map(|(at, _)| *at)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Axis {
     Bands {
         #[serde(default)]
         kind: AxisKind,
+        #[serde(default)]
+        name: String,
         bands: Vec<Band>,
     },
     Real(RealAxis),
@@ -278,7 +291,11 @@ impl Axis {
     /// Builds a discrete axis with an explicit [`AxisKind`].
     #[must_use]
     pub const fn bands_of(kind: AxisKind, bands: Vec<Band>) -> Self {
-        Self::Bands { kind, bands }
+        Self::Bands {
+            kind,
+            name: String::new(),
+            bands,
+        }
     }
 
     /// Builds a discrete [`AxisKind::Time`] axis.
@@ -286,6 +303,7 @@ impl Axis {
     pub const fn time(bands: Vec<Band>) -> Self {
         Self::Bands {
             kind: AxisKind::Time,
+            name: String::new(),
             bands,
         }
     }
@@ -295,6 +313,7 @@ impl Axis {
     pub const fn space(bands: Vec<Band>) -> Self {
         Self::Bands {
             kind: AxisKind::Space,
+            name: String::new(),
             bands,
         }
     }
@@ -304,7 +323,52 @@ impl Axis {
     pub const fn concept(bands: Vec<Band>) -> Self {
         Self::Bands {
             kind: AxisKind::Concept,
+            name: String::new(),
             bands,
+        }
+    }
+
+    /// Attaches an explicit coordinate name to this axis (discrete or continuous).
+    #[must_use]
+    pub fn with_name(mut self, axis_name: impl Into<String>) -> Self {
+        let axis_name = axis_name.into();
+        match &mut self {
+            Self::Bands { name, .. } => *name = axis_name,
+            Self::Real(real) => real.name = axis_name,
+        }
+        self
+    }
+
+    /// Returns the explicit coordinate name of this axis, if set.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Bands { name, .. } => name.as_str(),
+            Self::Real(real) => real.name.as_str(),
+        }
+    }
+
+    /// Returns the explicit name if non-empty, otherwise infers a label from discrete bands.
+    #[must_use]
+    pub fn inferred_name(&self) -> Option<String> {
+        let explicit = self.name();
+        if !explicit.is_empty() {
+            return Some(explicit.to_owned());
+        }
+        match self {
+            Self::Bands { bands, .. } => bands.iter().find_map(|band| {
+                band.label
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        band.under
+                            .first()
+                            .and_then(|b| b.label.as_deref())
+                            .filter(|s| !s.is_empty())
+                    })
+                    .map(str::to_owned)
+            }),
+            Self::Real(_) => None,
         }
     }
 
@@ -597,18 +661,68 @@ fn push_json_pairs(out: &mut String, pairs: &[Said]) {
 }
 
 impl ChartModel {
+    /// Resolves `(y_name, x_name)` from explicit axis names, falling back to `title` split on
+    /// `" × "` or discrete band labels.
+    #[must_use]
+    pub fn axis_names(&self) -> (String, String) {
+        let title_parts = self.title.split_once(" \u{d7} ");
+        let y_name = if !self.y.name().is_empty() {
+            self.y.name().to_owned()
+        } else if let Some((down, _)) = title_parts {
+            down.to_owned()
+        } else {
+            self.y.inferred_name().unwrap_or_default()
+        };
+        let x_name = if !self.x.name().is_empty() {
+            self.x.name().to_owned()
+        } else if let Some((_, across)) = title_parts {
+            across.to_owned()
+        } else {
+            self.x.inferred_name().unwrap_or_default()
+        };
+        (y_name, x_name)
+    }
+
+    /// Returns the chart's display title, synthesizing `Y × X` from its axes when `title` is empty.
+    #[must_use]
+    pub fn display_title(&self) -> String {
+        if !self.title.is_empty() {
+            return self.title.clone();
+        }
+        let (y_name, x_name) = self.axis_names();
+        match (y_name.is_empty(), x_name.is_empty()) {
+            (false, false) => product(&y_name, &x_name),
+            (false, true) => y_name,
+            (true, false) => x_name,
+            (true, true) => self.id.clone(),
+        }
+    }
+
+    /// Returns `Some(title)` only when `title` is a non-empty semantic caption distinct from a
+    /// `Y × X` axis product formula.
+    #[must_use]
+    pub fn distinct_title(&self) -> Option<&str> {
+        let title = self.title.trim();
+        if title.is_empty() || title.contains(" \u{d7} ") {
+            None
+        } else {
+            Some(title)
+        }
+    }
+
     /// Extracts the curried codomain stages (`A × B -> C × D -> ...`) folded inside marks.
     #[must_use]
     pub fn folded_codomain_steps(&self) -> Vec<String> {
         let mut steps = Vec::new();
         let mut current = self;
         while !current.marks.is_empty() {
-            let mut titles: Vec<&str> = Vec::new();
+            let mut titles: Vec<String> = Vec::new();
             let mut next_chart: Option<&ChartModel> = None;
             for mark in &current.marks {
                 for sub in &mark.fold {
-                    if !sub.title.is_empty() && !titles.contains(&sub.title.as_str()) {
-                        titles.push(sub.title.as_str());
+                    let sub_title = sub.display_title();
+                    if !sub_title.is_empty() && !titles.contains(&sub_title) {
+                        titles.push(sub_title);
                     }
                     let has_deeper = sub.marks.iter().any(|m| !m.fold.is_empty());
                     if (next_chart.is_none() && !sub.marks.is_empty()) || has_deeper {
@@ -620,7 +734,7 @@ impl ChartModel {
                 break;
             }
             let step = if titles.len() == 1 {
-                titles[0].to_owned()
+                titles.remove(0)
             } else {
                 format!("({})", titles.join(", "))
             };

@@ -453,10 +453,10 @@ fn closed(chart: &ChartModel, opened: &[String]) -> ChartModel {
         }
     }
     if let Some(axis) = x {
-        chart.x = Axis::bands_of(chart.x.kind(), axis.bands);
+        chart.x = Axis::bands_of(chart.x.kind(), axis.bands).with_name(chart.x.name().to_owned());
     }
     if let Some(axis) = y {
-        chart.y = Axis::bands_of(chart.y.kind(), axis.bands);
+        chart.y = Axis::bands_of(chart.y.kind(), axis.bands).with_name(chart.y.name().to_owned());
     }
     let under = |fold: &mut Vec<ChartModel>| {
         for chart in fold.iter_mut() {
@@ -792,16 +792,18 @@ mod tests {
 
         let chart = ChartModel {
             id: "locus-calendar".to_owned(),
-            title: "Locus \u{d7} Calendar".to_owned(),
+            title: String::new(),
             x: Axis::time(vec![
                 named("Month", "Oct").with_under(vec![y2026.clone(), q4.clone()]),
                 named("Month", "Nov").with_under(vec![y2026.clone(), q4.clone()]),
                 named("Month", "Dec").with_under(vec![y2026, q4]),
-            ]),
+            ])
+            .with_name("Calendar"),
             y: Axis::space(vec![
                 named("Room", "Lab A").with_under(vec![building.clone(), floor3.clone()]),
                 named("Room", "Lab B").with_under(vec![building, floor3]),
-            ]),
+            ])
+            .with_name("Locus"),
             marks: vec![Mark::at("m1", Place::Band(2), Place::Band(0))],
         };
         let spaces = vec![SpaceModel {
@@ -811,11 +813,14 @@ mod tests {
             charts: vec![chart],
         }];
 
-        // Fully folded: 2026 collapses all 3 months and HQ collapses both rooms while preserving AxisKind.
+        // Fully folded: 2026 collapses all 3 months and HQ collapses both rooms while preserving
+        // both AxisKind and explicit axis names.
         let folded = spaces_view(&spaces, &[], &[]);
         let drawn = &folded.spaces[0].charts[0];
         assert_eq!(drawn.x.kind(), AxisKind::Time);
         assert_eq!(drawn.y.kind(), AxisKind::Space);
+        assert_eq!(drawn.x.name(), "Calendar");
+        assert_eq!(drawn.y.name(), "Locus");
         assert_eq!(drawn.x.bands().len(), 1);
         assert_eq!(drawn.x.bands()[0].id, "2026");
         assert_eq!(drawn.y.bands().len(), 1);

@@ -331,13 +331,21 @@ pub const CHART_CSS: &str = r#"
   column-gap: 4px;
   row-gap: 1px;
   font-family: var(--w-font-sans);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 400;
   color: var(--w-text-muted);
 }
 
 .w-chart-codomain-step {
-  white-space: normal;
+  white-space: nowrap;
+}
+
+.w-chart-codomain-rail {
+  justify-self: end;
+  align-self: center;
+  padding-right: 8px;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .w-chart-plot {
@@ -345,45 +353,89 @@ pub const CHART_CSS: &str = r#"
   align-items: stretch;
 }
 
-/* An axis of names has a head of each band's name. What the names are is said once, in the
-   product where the two heads meet (the corner): it is never merged over the names, because
-   a name merged over others reads as their parent in a tree. The axis is one solid line
-   between the names and the plot. */
+/* Cartesian (0, 0) origin reticle cell: a 1px diagonal SVG hairline bisects the table's own
+   top-left intersection, anchoring the X-axis descriptor in the upper-right quadrant (pointing
+   into the horizontal X coordinate rail) and the Y-axis descriptor in the lower-left quadrant
+   (directly above the vertical Y coordinate spine). Equal 1fr columns guarantee zero diagonal
+   collision for arbitrary Latin or Korean label lengths. */
+.w-chart-origin {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
+  row-gap: 4px;
+  column-gap: 10px;
+  align-items: stretch;
+  padding: 5px 8px;
+  border-right: 2px solid var(--w-reticle);
+  border-bottom: 1px solid var(--w-border-subtle);
+  white-space: nowrap;
+}
+
+.w-chart-origin[data-rail="true"] {
+  border-bottom: 2px solid var(--w-reticle);
+}
+
+.w-chart-origin-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.w-chart-origin-line line {
+  stroke: var(--w-border);
+  stroke-width: 1;
+}
+
+.w-chart-origin-x,
+.w-chart-origin-y {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--w-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--w-text-strong);
+}
+
+.w-chart-origin-x {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+  align-self: start;
+}
+
+.w-chart-origin-y {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: start;
+  align-self: end;
+}
+
+/* An axis of names has a head of each band's name. The axis is one solid line between the names
+   and the plot. */
 .w-chart-x {
   border-bottom: 2px solid var(--w-reticle);
 }
 
-/* The two axis lines run on through the corner and cross at its inner point, as the axes of a
-   chart with room on both sides of zero do. */
-.w-chart-corner {
-  border-right: 2px solid var(--w-reticle);
-  border-bottom: 2px solid var(--w-reticle);
-}
-
-/* The corner is where a table says what it is: the product of its two dimensions, the one
-   down first. That names what the bands of each axis are, so the corner says neither again
-   and has no line parting two names. Where the axis down is a tree the product stands in a
-   row of its own at the top of the corner, and under it what the names of each step are of,
-   each over its own step. */
+/* Hierarchy column headers beneath the (0, 0) origin reticle rest directly on the 2px X-axis rail. */
 .w-chart-corner {
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  padding: 6px 8px;
+  padding: 5px 8px;
+  border-right: 2px solid var(--w-reticle);
+  border-bottom: 2px solid var(--w-reticle);
   white-space: nowrap;
 }
 
-.w-chart-corner[data-curried="true"] {
-  flex-wrap: wrap;
-  align-items: baseline;
-  align-content: flex-end;
-  column-gap: 5px;
-  row-gap: 2px;
-  max-width: 340px;
-  white-space: normal;
-}
-
-/* The axis down runs on up beside the product, to the top of the table. */
+/* A table beside another carries its title over its own columns in row 1. */
 .w-chart-table-title[data-corner="true"] {
   border-right: 2px solid var(--w-reticle);
 }
@@ -507,6 +559,18 @@ pub const CHART_CSS: &str = r#"
   gap: 2px;
 }
 
+/* Orthogonal coordinate tick notches along the X-axis band boundaries and Y-axis row spine. */
+.w-chart-x[data-kind="band"]::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: -2px;
+  width: 1px;
+  height: 5px;
+  background: var(--w-reticle);
+  pointer-events: none;
+}
+
 /* The axis down: one solid line beside the names of its bands. */
 .w-chart-y {
   border-right: 2px solid var(--w-reticle);
@@ -519,6 +583,17 @@ pub const CHART_CSS: &str = r#"
   height: var(--w-chart-unit);
   padding: 0 8px;
   white-space: nowrap;
+}
+
+.w-chart-y[data-kind="band"]::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 5px;
+  height: 1px;
+  background: var(--w-reticle);
+  pointer-events: none;
 }
 
 /* What a band's marks amount to, written where the marks end: after the plot, never in the
@@ -577,11 +652,27 @@ pub const CHART_CSS: &str = r#"
   color: var(--w-text-strong);
 }
 
-/* An amount's axis: its name, its named places, and the head of the line where it grows. */
+/* An amount's axis: graduated coordinate scale ruler directly inside thead with domain endpoints,
+   a 0-origin tick notch, and arrowheads showing growth direction. */
 .w-chart-x[data-kind="real"] {
-  align-items: flex-end;
-  padding-right: 0;
-  padding-left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 3px;
+  padding: 5px 0 0;
+}
+
+.w-chart-real-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  font-family: var(--w-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--w-text-strong);
 }
 
 .w-chart-x[data-kind="real"]::after,
@@ -609,27 +700,81 @@ pub const CHART_CSS: &str = r#"
   right: 2px;
 }
 
-.w-chart-x[data-kind="real"][data-joined="true"] > .w-label {
-  padding-right: 10px;
+.w-chart-x[data-kind="real"][data-joined="true"] > .w-chart-real-head {
+  padding-right: 12px;
 }
 
 .w-chart-ticks {
   position: relative;
   align-self: stretch;
-  height: 15px;
+  height: 19px;
 }
 
 .w-chart-tick {
   position: absolute;
   bottom: 0;
+  padding-bottom: 6px;
   font-family: var(--w-font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   color: var(--w-text-muted);
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 
-.w-chart-tick[data-end="true"] {
+.w-chart-tick::before {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: 1px;
+  height: 5px;
+  background: var(--w-reticle);
+}
+
+.w-chart-tick[data-edge="start"] {
+  transform: none;
+  padding-left: 4px;
+}
+
+.w-chart-tick[data-edge="start"]::before {
+  left: 0;
+}
+
+.w-chart-tick[data-edge="end"] {
   transform: translateX(-100%);
-  padding-right: 10px;
+  padding-right: 8px;
+}
+
+.w-chart-tick[data-edge="end"]::before {
+  left: auto;
+  right: 0;
+}
+
+.w-chart-tick[data-zero="true"] {
+  color: var(--w-text-strong);
+  font-weight: 500;
+}
+
+.w-chart-tick[data-zero="true"]::before {
+  height: 7px;
+}
+
+/* Continuous 1px vertical 0-origin hairline dropping from the scale ruler through meter rows. */
+.w-chart-zero-line {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  width: 1px;
+  background: var(--w-reticle);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.w-chart-cell[data-x="real"] > .w-chart-at {
+  z-index: 1;
 }
 
 /* An amount down the chart: one tall band, the line's head at its top. */
@@ -1258,7 +1403,41 @@ fn AxisGlyph(kind: AxisKind) -> Element {
     }
 }
 
-/// Renders a chart's title annotated with its Y (and, when written as `Y × X`, X) triadic glyphs.
+/// Cartesian `(0, 0)` origin reticle cell: bisects the top-left table intersection with a crisp
+/// 1px SVG diagonal hairline, anchoring the X-axis descriptor in the upper-right quadrant and
+/// the Y-axis descriptor in the lower-left quadrant.
+#[component]
+fn OriginReticle(y_kind: AxisKind, y_name: String, x_kind: AxisKind, x_name: String) -> Element {
+    rsx! {
+        svg {
+            class: "w-chart-origin-line",
+            view_box: "0 0 100 100",
+            preserve_aspect_ratio: "none",
+            "aria-hidden": "true",
+            line {
+                x1: "0",
+                y1: "0",
+                x2: "100",
+                y2: "100",
+                "vector-effect": "non-scaling-stroke",
+            }
+        }
+        span {
+            class: "w-chart-origin-x",
+            "data-axis-kind": "{x_kind.as_slug()}",
+            AxisGlyph { kind: x_kind }
+            span { "{x_name}" }
+        }
+        span {
+            class: "w-chart-origin-y",
+            "data-axis-kind": "{y_kind.as_slug()}",
+            AxisGlyph { kind: y_kind }
+            span { "{y_name}" }
+        }
+    }
+}
+
+/// Renders a secondary joined table's title annotated with its triadic glyph.
 #[component]
 fn AxisTitle(title: String, y_kind: AxisKind, x_kind: Option<AxisKind>) -> Element {
     if let (Some(xk), Some((down_part, across_part))) = (x_kind, title.split_once(" \u{d7} ")) {
@@ -1357,7 +1536,7 @@ fn MarkAt(
         says = mark
             .fold
             .iter()
-            .map(|chart| chart.title.as_str())
+            .map(ChartModel::display_title)
             .collect::<Vec<_>>()
             .join(", ");
     }
@@ -1696,6 +1875,13 @@ pub fn Chart(
 
     let x_axis_kind = model.x.kind();
     let y_axis_kind = model.y.kind();
+    let display_title = model.display_title();
+    let distinct_title = model.distinct_title().map(str::to_owned);
+    let (y_axis_name, x_axis_name) = model.axis_names();
+    let real_zero_pct = match &model.x {
+        Axis::Real(axis) => axis.zero_pct().filter(|&z| z > 0.0 && z < 100.0),
+        Axis::Bands { .. } => None,
+    };
     let x_bands = model.x.bands().to_vec();
     let y_bands = model.y.bands().to_vec();
     let (x_kind, x_tracks, columns) = match &model.x {
@@ -1760,30 +1946,46 @@ pub fn Chart(
         let bands = chart.x.bands();
         1 + bands.iter().map(|band| band.under.len()).max().unwrap_or(0)
     };
-    // Tables that stand against each other have a row over their heads for what each is, and
-    // so has a table whose corner says its steps as well.
+    let has_y_tree = !y_labels.is_empty();
     let is_joined = !beside.is_empty();
-    let title_rows = usize::from(is_joined || !y_labels.is_empty());
-    let top = title_rows + 1;
     let own_rows = x_labels.len() + 1;
     let tree_rows = beside.iter().map(steps_of).fold(own_rows, usize::max);
+    // Reserve an extra top row only when joined beside another chart or when a Y-tree needs
+    // space above a single-row X header. Multi-row X trees house the (0, 0) origin reticle
+    // alongside their upper levels with zero wasted blank rows.
+    let title_rows = usize::from(is_joined || (has_y_tree && tree_rows == 1));
+    let top = title_rows + 1;
     let head_rows = title_rows + tree_rows;
     let head_columns = y_labels.len() + 1;
     let (first_row, first_column) = (head_rows + 1, head_columns + 1);
+    let corner_has_steps = has_y_tree || is_joined;
+    let origin_place = if !corner_has_steps {
+        format!("grid-column: 1; grid-row: 1 / {first_row};")
+    } else if !is_joined && tree_rows >= 2 {
+        format!("grid-column: 1 / {first_column}; grid-row: 1 / {head_rows};")
+    } else {
+        format!("grid-column: 1 / {first_column}; grid-row: 1;")
+    };
+    let step_row_start = if !is_joined && has_y_tree && tree_rows >= 2 {
+        head_rows
+    } else {
+        top
+    };
     let corner_down: Vec<(String, String)> = y_labels
         .into_iter()
         .enumerate()
         .map(|(level, label)| {
             (
                 format!(
-                    "grid-column: {}; grid-row: {top} / span {tree_rows};",
+                    "grid-column: {}; grid-row: {step_row_start} / {first_row};",
                     level + 1
                 ),
                 label,
             )
         })
         .collect();
-    let corner_place = format!("grid-column: {head_columns}; grid-row: {top} / {first_row};");
+    let corner_place =
+        format!("grid-column: {head_columns}; grid-row: {step_row_start} / {first_row};");
     // The heads across reach up beside the row of what the table is: the outermost begin at
     // the top.
     let row_across = |step: usize| if step == 0 { 1 } else { top + step };
@@ -1881,8 +2083,7 @@ pub fn Chart(
     let mut beside_columns = String::new();
     let mut next_column = first_column + x_tracks;
     let mut besides: Vec<Beside> = Vec::new();
-    // What each table is, at its upper left: this chart's in its corner, over the steps of
-    // its axis down, and each one beside over its own columns.
+    // Secondary tables standing beside this chart announce their axis over their own columns.
     struct TableTitle {
         place: String,
         nth: &'static str,
@@ -1893,16 +2094,6 @@ pub fn Chart(
     }
     let own_codomain = model.folded_codomain_steps();
     let mut titles: Vec<TableTitle> = Vec::new();
-    if title_rows > 0 {
-        titles.push(TableTitle {
-            place: format!("grid-row: 1; grid-column: 1 / {first_column};"),
-            nth: "corner",
-            title: model.title.clone(),
-            codomain: own_codomain.clone(),
-            y_kind: y_axis_kind,
-            x_kind: (x_kind == "band").then_some(x_axis_kind),
-        });
-    }
     for (nth_chart, chart) in beside.iter().enumerate() {
         let kinds = chart.x.bands();
         let from = next_column;
@@ -1992,11 +2183,15 @@ pub fn Chart(
     }
 
     let parent_mark_id = opened_head.as_ref().map(|(pid, _)| pid.as_str());
+    let codomain_place = format!(
+        "grid-row: 1; grid-column: {first_column} / {};",
+        first_column + x_tracks.max(1)
+    );
 
     rsx! {
                section {
                    class: "w-chart",
-                   "aria-label": "{model.title}",
+                   "aria-label": "{display_title}",
                    "data-chart": "{model.id}",
                    "data-x": x_kind,
                    "data-x-kind": "{x_axis_kind.as_slug()}",
@@ -2007,10 +2202,28 @@ pub fn Chart(
                    div {
                        class: "w-chart-plot",
                        role: "table",
-                       "aria-label": "{model.title}",
+                       "aria-label": "{display_title}",
                        style: "grid-template-columns: repeat({head_columns}, max-content) {columns}{beside_columns}{figures};",
                        if has_figures {
                            div { style: "grid-column: -2 / -1; grid-row: 1 / span {head_rows};" }
+                       }
+                       div {
+                           class: "w-chart-origin",
+                           style: "{origin_place}",
+                           "data-rail": (!corner_has_steps).then_some("true"),
+                           OriginReticle {
+                               y_kind: y_axis_kind,
+                               y_name: y_axis_name,
+                               x_kind: x_axis_kind,
+                               x_name: x_axis_name,
+                           }
+                       }
+                       if !own_codomain.is_empty() && x_tracks > 0 {
+                           div {
+                               class: "w-chart-codomain-rail",
+                               style: "{codomain_place}",
+                               CodomainSteps { steps: own_codomain }
+                           }
                        }
                        for (place, label) in corner_down {
                            div {
@@ -2053,19 +2266,13 @@ pub fn Chart(
                                }
                            }
                        }
-                       div {
-                           class: "w-chart-corner",
-                           style: "{corner_place}",
-                           "data-curried": (title_rows == 0 && !own_codomain.is_empty()).then_some("true"),
-                           if title_rows == 0 {
-                               AxisTitle {
-                                   title: model.title.clone(),
-                                   y_kind: y_axis_kind,
-                                   x_kind: (x_kind == "band").then_some(x_axis_kind),
+                       if corner_has_steps {
+                           div {
+                               class: "w-chart-corner",
+                               style: "{corner_place}",
+                               if let Some(label) = &down {
+                                   span { class: "w-label", "{label}" }
                                }
-                               CodomainSteps { steps: own_codomain.clone() }
-                           } else if let Some(label) = &down {
-                               span { class: "w-label", "{label}" }
                            }
                        }
                        match &model.x {
@@ -2114,17 +2321,32 @@ pub fn Chart(
                                    "data-axis-kind": "{axis.kind.as_slug()}",
                                    "data-signed": axis.is_signed.then_some("true"),
                                    "data-joined": is_joined.then_some("true"),
-                                   span { class: "w-axis-real-head",
-                                       AxisGlyph { kind: axis.kind }
-                                       span { class: "w-label", "{axis.name}" }
+                                   if distinct_title.is_some() || axis.ticks.is_empty() {
+                                       div { class: "w-chart-real-head",
+                                           if let Some(title) = &distinct_title {
+                                               span { "{title}" }
+                                           } else {
+                                               span { class: "w-axis-real-head",
+                                                   AxisGlyph { kind: axis.kind }
+                                                   span { class: "w-label", "{axis.name}" }
+                                               }
+                                           }
+                                       }
                                    }
                                    if !axis.ticks.is_empty() {
                                        span { class: "w-chart-ticks",
                                            for (at, name) in axis.ticks.iter().cloned() {
                                                span {
                                                    class: "w-chart-tick",
-                                                   style: "left: {at:.2}%;",
-                                                   "data-end": (at >= 100.0).then_some("true"),
+                                                   style: "left: {at:.4}%;",
+                                                   "data-edge": if at <= 0.0 {
+                                                       Some("start")
+                                                   } else if at >= 100.0 {
+                                                       Some("end")
+                                                   } else {
+                                                       None
+                                                   },
+                                                   "data-zero": (name.trim() == "0").then_some("true"),
                                                    "{name}"
                                                }
                                            }
@@ -2193,6 +2415,15 @@ pub fn Chart(
                                    "data-rule-down": rule_after(&y_rules, row),
                                    "data-rule-across": rule_after(&x_rules, column),
                                    "data-joined": (is_joined && column + 1 == x_tracks).then_some("true"),
+                                   if x_kind == "real" {
+                                       if let Some(zero) = real_zero_pct {
+                                           i {
+                                               class: "w-chart-zero-line",
+                                               style: "left: {zero:.4}%;",
+                                               "aria-hidden": "true",
+                                           }
+                                       }
+                                   }
                                    for mark in model
                                        .marks
                                        .iter()
@@ -2727,11 +2958,13 @@ mod tests {
         // Two head columns and the chart's own band, then the kinds against it. Their tree is
         // a step taller than the chart's own, so the heads are two rows: the name the kinds
         // stand under over both of them, and under it each kind's own.
-        // Over all of it a row where each table says what it is, from its left edge: the
-        // chart's in its corner, the one beside over its own columns.
-        assert!(cell("grid-row: 1; grid-column: 1 / 3;").contains(">main<"));
+        // Over all of it row 1 holds the main table's Cartesian origin reticle and the joined
+        // table's title over its own columns.
+        assert!(cell("grid-column: 1 / 3; grid-row: 1;").contains("w-chart-origin-line"));
+        assert!(cell("grid-column: 1 / 3; grid-row: 1;").contains(">Across<"));
+        assert!(cell("grid-column: 1 / 3; grid-row: 1;").contains(">Inner<"));
         assert!(cell("grid-row: 1; grid-column: 4 / span 2;").contains(">Kind<"));
-        assert_eq!(html.matches("class=\"w-chart-title\"").count(), 2);
+        assert_eq!(html.matches("class=\"w-chart-title\"").count(), 1);
         assert!(cell("grid-row: 2 / 3; grid-column: 4 / span 2;").contains(">p<"));
         assert!(cell("grid-row: 3 / 4; grid-column: 4;").contains(">k1<"));
         assert!(cell("grid-row: 3 / 4; grid-column: 5;").contains(">k2<"));
@@ -2790,9 +3023,8 @@ mod tests {
         );
     }
 
-    /// A table says what it is where its two heads meet, and that is all the corner says: no
-    /// name of either axis, no line parting two names. A chart with nothing said of the whole
-    /// has no head over the plot. Names that are no tree are parted by the lightest rule.
+    /// A table anchors its X and Y axis descriptors inside its `(0, 0)` origin reticle cell,
+    /// split by a 1px SVG diagonal hairline, with zero prose header bar above the grid.
     #[test]
     fn a_table_says_what_it_is_in_its_corner() {
         let model = chart(
@@ -2802,18 +3034,20 @@ mod tests {
             Vec::new(),
         );
         let html = dioxus_ssr::render_element(rsx! { Alone { model } });
-        let Some((_, corner)) = html.split_once("class=\"w-chart-corner\"") else {
-            panic!("the table has no corner: {html}");
+        let Some((_, origin)) = html.split_once("class=\"w-chart-origin\"") else {
+            panic!("the table has no origin reticle: {html}");
         };
-        let corner = corner.split("</div>").next().unwrap_or_default();
+        let origin = origin.split("</div>").next().unwrap_or_default();
         assert!(
-            corner.contains("grid-column: 1; grid-row: 1 / 2;"),
-            "{corner}"
+            origin.contains("grid-column: 1; grid-row: 1 / 2;"),
+            "{origin}"
         );
-        assert!(corner.contains("class=\"w-chart-title\""), "{corner}");
-        assert!(corner.contains(">Down<"), "{corner}");
-        assert!(corner.contains(">Across<"), "{corner}");
-        assert_eq!(html.matches("class=\"w-chart-title\"").count(), 1);
+        assert!(origin.contains("data-rail=\"true\""), "{origin}");
+        assert!(origin.contains("class=\"w-chart-origin-line\""), "{origin}");
+        assert!(origin.contains("class=\"w-chart-origin-x\""), "{origin}");
+        assert!(origin.contains("class=\"w-chart-origin-y\""), "{origin}");
+        assert!(origin.contains(">Down<"), "{origin}");
+        assert!(origin.contains(">Across<"), "{origin}");
         assert!(!html.contains("class=\"w-label\""), "{html}");
         assert!(!html.contains("w-chart-head"), "{html}");
         assert!(!html.contains("data-rule-"), "{html}");
@@ -2821,25 +3055,26 @@ mod tests {
     }
 
     /// A name that bands stand under is their parent in a tree: it is drawn once, a step out
-    /// from the axis, over all the bands under it and over no other. What the names of each
-    /// step down are of stands in the corner over their own step, under what the table is, and
-    /// a band under no such name reaches out to the edge. The rule after a name is heavier
-    /// where the name parts from the next at a step further out.
+    /// from the axis, over all the bands under it and over no other. Multi-row X trees share
+    /// their upper rows with the `(0, 0)` origin reticle so zero wasted blank header row appears
+    /// above the Y hierarchy labels. The rule after a name is heavier where it parts further out.
     #[test]
     fn a_name_bands_stand_under_is_drawn_once_over_all_of_them_on_either_axis() {
         let model = ChartModel {
             id: "tree".to_owned(),
-            title: "Tree".to_owned(),
+            title: String::new(),
             x: Axis::concept(vec![
                 band("Inner across", "a", &[("Outer across", "p")]),
                 band("Inner across", "b", &[("Outer across", "p")]),
                 band("Inner across", "c", &[("Outer across", "q")]),
-            ]),
+            ])
+            .with_name("Across"),
             y: Axis::concept(vec![
                 band("Inner down", "d", &[("Outer down", "r")]),
                 band("Inner down", "e", &[("Outer down", "r")]),
                 band("Inner down", "f", &[]),
-            ]),
+            ])
+            .with_name("Down"),
             marks: Vec::new(),
         };
         let html = dioxus_ssr::render_element(rsx! { Alone { model } });
@@ -2848,25 +3083,25 @@ mod tests {
         assert_eq!(html.matches("class=\"w-chart-over\"").count(), 3);
         let drawn = |place: &str, text: &str| {
             let Some((_, after)) = html.split_once(&format!("style=\"{place}\"")) else {
-                panic!("nothing is put at {place}");
+                panic!("nothing is put at {place}: {html}");
             };
             let cell = after.split("</div>").next().unwrap_or_default();
             assert!(cell.contains(text), "{place} holds {cell}, not {text}");
         };
         // Across: p over a and b, q over c, each band's own name in the row under them.
-        // The outermost reach up beside the row where the table says what it is.
-        drawn("grid-row: 1 / 3; grid-column: 3 / span 2;", ">p<");
-        drawn("grid-row: 1 / 3; grid-column: 5 / span 1;", ">q<");
-        drawn("grid-column: 3; grid-row: 3 / 4;", ">a<");
+        drawn("grid-row: 1 / 2; grid-column: 3 / span 2;", ">p<");
+        drawn("grid-row: 1 / 2; grid-column: 5 / span 1;", ">q<");
+        drawn("grid-column: 3; grid-row: 2 / 3;", ">a<");
         // Down: r beside d and e; f, under no name, begins at the edge.
-        drawn("grid-column: 1; grid-row: 4 / span 2;", ">r<");
-        drawn("grid-row: 4; grid-column: 2 / 3;", ">d<");
-        drawn("grid-row: 6; grid-column: 1 / 3;", ">f<");
-        // The corner: what the table is over all of it, and under that what the names of each
-        // step down are of, each over its own step. What the names across are of is not said.
-        drawn("grid-row: 1; grid-column: 1 / 3;", ">Tree<");
-        drawn("grid-column: 1; grid-row: 2 / span 2;", "Outer down");
-        drawn("grid-column: 2; grid-row: 2 / 4;", "Inner down");
+        drawn("grid-column: 1; grid-row: 3 / span 2;", ">r<");
+        drawn("grid-row: 3; grid-column: 2 / 3;", ">d<");
+        drawn("grid-row: 5; grid-column: 1 / 3;", ">f<");
+        // The corner: (0, 0) origin reticle shares row 1 with p/q, and Y step labels sit on
+        // row 2 directly alongside a/b/c on the 2px X-axis rail.
+        drawn("grid-column: 1 / 3; grid-row: 1 / 2;", ">Down<");
+        drawn("grid-column: 1 / 3; grid-row: 1 / 2;", ">Across<");
+        drawn("grid-column: 1; grid-row: 2 / 3;", "Outer down");
+        drawn("grid-column: 2; grid-row: 2 / 3;", "Inner down");
         assert!(!html.contains("Outer across") && !html.contains("Inner across"));
         // b parts from c, and e from f, at the outer step: the rule after each is a step
         // heavier, on the band's own name, on the name it stands under, and on its cells.
@@ -3073,5 +3308,43 @@ mod tests {
         assert!(html.contains("data-output=\"temporal\""), "{html}");
         assert!(html.contains("2 min ago"), "{html}");
         assert!(html.contains("84.95 m\u{b2}"), "{html}");
+    }
+
+    #[test]
+    fn real_axis_renders_graduated_scale_ruler_and_zero_origin_hairline() {
+        use quadrat_core::{BarScale, Line, figures_with_kinds};
+
+        let Some(scale) = BarScale::spanning([-50.0, 150.0]) else {
+            panic!("scale should span [-50, 150]");
+        };
+        let mut model = figures_with_kinds(
+            "measure",
+            "Net Delta",
+            AxisKind::Concept,
+            AxisKind::Concept,
+            "USD",
+            vec![
+                Line::new("Alpha", "+150").bar(Some(scale.bar(0.0, 150.0)), Shape::Filled, "net"),
+                Line::new("Beta", "-50").bar(Some(scale.bar(-50.0, 0.0)), Shape::Hollow, "net"),
+            ],
+        );
+        model.y = model.y.with_name("Sleeve");
+        if let Axis::Real(real) = &mut model.x {
+            real.is_signed = scale.is_signed();
+            real.ticks = scale.ticks("-50", "+150");
+        }
+        let html = dioxus_ssr::render_element(rsx! { Alone { model } });
+        assert!(html.contains("class=\"w-chart-origin\""), "{html}");
+        assert!(
+            html.contains(">Sleeve<") && html.contains(">USD<"),
+            "{html}"
+        );
+        assert!(html.contains("class=\"w-chart-real-head\""), "{html}");
+        assert!(html.contains(">Net Delta<"), "{html}");
+        assert!(html.contains("data-edge=\"start\""), "{html}");
+        assert!(html.contains("data-zero=\"true\""), "{html}");
+        assert!(html.contains("data-edge=\"end\""), "{html}");
+        assert_eq!(html.matches("class=\"w-chart-zero-line\"").count(), 2);
+        assert!(html.contains("left: 25.0000%;"), "{html}");
     }
 }

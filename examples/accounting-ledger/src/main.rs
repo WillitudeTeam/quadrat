@@ -51,7 +51,7 @@ fn balance_sheet_space() -> SpaceModel {
 
     let chart = ChartModel {
         id: "balance-sheet".to_owned(),
-        title: "공간·계정 \u{d7} 기간".to_owned(),
+        title: String::new(),
         x: Axis::time(vec![
             named("월", "6월")
                 .with_id("2026-06")
@@ -63,7 +63,8 @@ fn balance_sheet_space() -> SpaceModel {
                 .with_id("2026-12")
                 .with_current(true)
                 .with_under(vec![y2026, h2]),
-        ]),
+        ])
+        .with_name("기간"),
         y: Axis::space(vec![
             named("호실", "강남 아파트 101호")
                 .with_id("Assets:RealEstate:Apt-101")
@@ -82,7 +83,8 @@ fn balance_sheet_space() -> SpaceModel {
                 .with_id("Assets:Cash:CMA")
                 .with_under(vec![liquid])
                 .with_figure(cma_value.display_text()),
-        ]),
+        ])
+        .with_name("공간·계정"),
         marks: vec![
             Mark::at("m-apt-h1", Place::Band(0), Place::Band(0))
                 .with_output(Output::State)
@@ -145,7 +147,7 @@ fn cashflow_space() -> SpaceModel {
         .with_raw_decimal("3450000");
 
     let scale = BarScale::spanning([8_400_000.0, -4_950_000.0, 3_450_000.0]);
-    let chart = figures_with_kinds(
+    let mut chart = figures_with_kinds(
         "monthly-cashflow",
         "월간 현금흐름 (Monthly Cashflow)",
         AxisKind::Concept,
@@ -169,6 +171,11 @@ fn cashflow_space() -> SpaceModel {
             ),
         ],
     );
+    chart.y = chart.y.with_name("항목");
+    if let (Axis::Real(real), Some(scale)) = (&mut chart.x, scale) {
+        real.is_signed = scale.is_signed();
+        real.ticks = scale.ticks("-\u{20a9}4,950,000", "+\u{20a9}8,400,000");
+    }
 
     SpaceModel {
         id: "cashflow".to_owned(),
@@ -186,8 +193,8 @@ fn source_diagnostics_space() -> SpaceModel {
 
     let chart = ChartModel {
         id: "source-diagnostics".to_owned(),
-        title: "수집 원천 \u{d7} 상태".to_owned(),
-        x: Axis::concept(vec![named("상태", "판정")]),
+        title: String::new(),
+        x: Axis::concept(vec![named("상태", "판정")]).with_name("상태"),
         y: Axis::concept(vec![
             named("항목", "대사")
                 .with_id("src:reconcile")
@@ -207,7 +214,8 @@ fn source_diagnostics_space() -> SpaceModel {
             named("항목", "경로")
                 .with_id("src:path")
                 .with_figure("~/ledger/imports/bank-2026-12.csv"),
-        ]),
+        ])
+        .with_name("수집 원천"),
         marks: vec![
             Mark::at("m-src-reconcile", Place::Band(0), Place::Band(0))
                 .with_output(Output::Badge)
@@ -323,6 +331,10 @@ mod tests {
         assert!(page_html.contains("data-axis-kind=\"concept\""));
         assert!(page_html.contains("data-opens=\"2026/H1\""));
         assert!(page_html.contains("data-opens=\"liquid\""));
+        assert!(page_html.contains("class=\"w-chart-origin\""));
+        assert!(page_html.contains("class=\"w-chart-origin-line\""));
+        assert!(page_html.contains("class=\"w-chart-zero-line\""));
+        assert!(page_html.contains("data-zero=\"true\""));
         assert!(page_html.contains("강남 아파트 101호"));
         assert!(page_html.contains("84.95 m\u{b2}"));
         assert!(page_html.contains("\u{20a9}680,000,000 KRW"));
@@ -333,8 +345,8 @@ mod tests {
         assert!(mcp_html.contains("accounting_ledger_page"));
 
         assert!(outline.contains("공간·계정 \u{d7} 기간 [balance-sheet]"));
-        assert!(outline.contains("across (time):"));
-        assert!(outline.contains("down (space):"));
+        assert!(outline.contains("across (time, 기간):"));
+        assert!(outline.contains("down (space, 공간·계정):"));
         assert!(outline.contains("월간 현금흐름 (Monthly Cashflow) [monthly-cashflow]"));
         assert!(outline.contains("수집 원천 \u{d7} 상태 [source-diagnostics]"));
     }

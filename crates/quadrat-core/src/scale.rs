@@ -126,6 +126,33 @@ impl BarScale {
         ((value - self.lo) / (self.hi - self.lo) * 100.0).clamp(0.0, 100.0)
     }
 
+    /// The exact percent position of `0.0` along this scale.
+    #[must_use]
+    pub fn zero_pct(self) -> f64 {
+        self.pct(0.0)
+    }
+
+    /// True when the scale spans both negative and positive values around `0.0`.
+    #[must_use]
+    pub const fn is_signed(self) -> bool {
+        self.lo < 0.0 && self.hi > 0.0
+    }
+
+    /// Builds graduated scale ticks (`min`, optional interior `0`, `max`) aligned to this scale.
+    #[must_use]
+    pub fn ticks(
+        self,
+        lo_label: impl Into<String>,
+        hi_label: impl Into<String>,
+    ) -> Vec<(f64, String)> {
+        let mut ticks = vec![(0.0, lo_label.into())];
+        if self.is_signed() {
+            ticks.push((self.zero_pct(), "0".to_owned()));
+        }
+        ticks.push((100.0, hi_label.into()));
+        ticks
+    }
+
     /// The bar between two figures, whichever is the larger.
     #[must_use]
     pub fn bar(self, from: f64, to: f64) -> LineBar {
@@ -150,6 +177,13 @@ mod tests {
         };
         assert_eq!(scale.lo(), -50.0);
         assert_eq!(scale.hi(), 100.0);
+        assert!(scale.is_signed());
+        assert!((scale.zero_pct() - (100.0 / 3.0)).abs() < 1e-9);
+        let ticks = scale.ticks("-50", "+100");
+        assert_eq!(ticks.len(), 3);
+        assert_eq!(ticks[0].1, "-50");
+        assert_eq!(ticks[1].1, "0");
+        assert_eq!(ticks[2].1, "+100");
         assert!((scale.pct(-50.0) - 0.0).abs() < 1e-9);
         assert!((scale.pct(0.0) - (100.0 / 3.0)).abs() < 1e-9);
         assert!((scale.pct(100.0) - 100.0).abs() < 1e-9);

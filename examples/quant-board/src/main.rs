@@ -21,13 +21,14 @@ fn operations_space() -> SpaceModel {
 
     let gate_detail = ChartModel {
         id: "gate-detail".to_owned(),
-        title: "Gate \u{d7} Check".to_owned(),
-        x: Axis::concept(vec![named("Check", "2026-Q4")]),
+        title: String::new(),
+        x: Axis::concept(vec![named("Check", "2026-Q4")]).with_name("Check"),
         y: Axis::concept(vec![
             named("Gate", "TCA slip").with_under(vec![risk.clone()]),
             named("Gate", "Max drawdown").with_under(vec![risk]),
             named("Gate", "Audit log").with_under(vec![compliance]),
-        ]),
+        ])
+        .with_name("Gate"),
         marks: vec![
             Mark::at("g-tca", Place::Band(0), Place::Band(0))
                 .with_output(Output::State)
@@ -69,7 +70,7 @@ fn operations_space() -> SpaceModel {
 
     let matrix = ChartModel {
         id: "locus-calendar".to_owned(),
-        title: "Locus \u{d7} Calendar".to_owned(),
+        title: String::new(),
         x: Axis::time(vec![
             named("Month", "Aug")
                 .with_id("2026-08")
@@ -84,12 +85,14 @@ fn operations_space() -> SpaceModel {
                 .with_id("2026-12")
                 .with_current(true)
                 .with_under(vec![y2026, q4]),
-        ]),
+        ])
+        .with_name("Calendar"),
         y: Axis::space(vec![
             named("Node", "mean-rev-v2").with_under(vec![asia.clone(), tokyo.clone()]),
             named("Node", "carry-asia").with_under(vec![asia, tokyo]),
             named("Node", "stat-arb-eu").with_under(vec![europe, london]),
-        ]),
+        ])
+        .with_name("Locus"),
         marks: vec![
             Mark::at("m-mr-q3", Place::Band(1), Place::Band(0))
                 .with_output(Output::State)
@@ -166,6 +169,11 @@ fn pnl_bars_space() -> SpaceModel {
         ],
     );
 
+    chart.y = chart.y.with_name("Node");
+    if let (Axis::Real(real), Some(scale)) = (&mut chart.x, scale) {
+        real.is_signed = scale.is_signed();
+        real.ticks = scale.ticks("-$6,200", "+$25,400");
+    }
     if let Some(bands) = chart.y.bands_mut()
         && let Some(first) = bands.first_mut()
     {
@@ -191,8 +199,8 @@ fn observation_space() -> SpaceModel {
 
     let chart = ChartModel {
         id: "observation".to_owned(),
-        title: "Observation \u{d7} State".to_owned(),
-        x: Axis::concept(vec![named("State", "Reading")]),
+        title: String::new(),
+        x: Axis::concept(vec![named("State", "Reading")]).with_name("State"),
         y: Axis::concept(vec![
             named("Observation", "Book")
                 .with_id("obs:book")
@@ -208,7 +216,8 @@ fn observation_space() -> SpaceModel {
                 .with_id("obs:completeness")
                 .with_tone(Tone::Warn)
                 .with_figure("secondary venue feed delayed 45s"),
-        ]),
+        ])
+        .with_name("Observation"),
         marks: vec![
             Mark::at("m-obs-book", Place::Band(0), Place::Band(0))
                 .with_output(Output::Badge)
@@ -324,6 +333,10 @@ mod tests {
         assert!(page_html.contains("data-output=\"scalar\""));
         assert!(page_html.contains("data-output=\"temporal\""));
         assert!(page_html.contains("data-output=\"meter\""));
+        assert!(page_html.contains("class=\"w-chart-origin\""));
+        assert!(page_html.contains("class=\"w-chart-origin-line\""));
+        assert!(page_html.contains("class=\"w-chart-zero-line\""));
+        assert!(page_html.contains("data-zero=\"true\""));
         assert!(page_html.contains("+$25,400 USD"));
         assert!(page_html.contains("2026-12-01T12:05:10Z"));
         assert!(!page_html.contains("text-transform"));
@@ -332,8 +345,8 @@ mod tests {
         assert!(mcp_html.contains("quant_board_page"));
 
         assert!(outline.contains("Locus \u{d7} Calendar [locus-calendar]"));
-        assert!(outline.contains("across (time):"));
-        assert!(outline.contains("down (space):"));
+        assert!(outline.contains("across (time, Calendar):"));
+        assert!(outline.contains("down (space, Locus):"));
         assert!(outline.contains("Gate \u{d7} Check [gate-detail]"));
         assert!(outline.contains("Observation \u{d7} State [observation]"));
         assert!(outline.contains("secondary venue feed delayed 45s"));
