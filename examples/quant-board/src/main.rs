@@ -1,20 +1,25 @@
-//! Example quant monitoring board proving `quadrat` renders multi-space matrices, signed PnL
-//! bars, nested folds, partial completeness callouts, staleness banners, and MCP view shells
-//! without any domain crate dependencies.
+//! Example quant monitoring board proving `quadrat` expresses subject context, freshness,
+//! completeness, multi-space matrices, signed PnL bars, nested folds, and MCP view shells
+//! through one unified low-entropy dimensional model with zero domain crate dependencies.
 
 use dioxus::prelude::*;
 use quadrat_core::{
-    Axis, Band, BarScale, ChartModel, DataCompleteness, Line, Mark, Place, Quantity,
-    RecordedInstant, Shape, SignedDirection, SpaceModel, Staleness, Tone, VerdictTone, chart_text,
-    figures, named, said,
+    Axis, Band, BarScale, ChartModel, Line, Mark, Place, Quantity, RecordedInstant, Shape,
+    SignedDirection, SpaceModel, Tone, VerdictTone, chart_text, figures, format_age, named, point,
+    said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
 use quadrat_ui::{
-    AppFrame, CompletenessBadge, CompletenessCallout, Field, InteractivePeek, PAGE_CSS, Spaces,
-    ThemePreset, Verdict, ZOOM_LINES_CSS, quadrat_rules_css_for,
+    InteractivePeek, PAGE_CSS, Spaces, ThemePreset, Verdict, ZOOM_LINES_CSS, quadrat_rules_css_for,
 };
 
 fn strategy_status_space() -> SpaceModel {
+    let subject = point(
+        "quant-board",
+        "quant-board",
+        vec![said("Book", "demo-live"), said("Strategies", "2")],
+    );
+
     let gate_detail = ChartModel {
         id: "gate-detail".to_owned(),
         title: "Gate \u{d7} Result".to_owned(),
@@ -60,7 +65,7 @@ fn strategy_status_space() -> SpaceModel {
     let matrix = ChartModel {
         id: "strategy-matrix".to_owned(),
         title: "Strategy \u{d7} Stage".to_owned(),
-        said: vec![said("Book", "demo-live")],
+        said: Vec::new(),
         of_whole: Vec::new(),
         x: Axis::Bands(vec![
             named("Stage", "Research"),
@@ -107,7 +112,7 @@ fn strategy_status_space() -> SpaceModel {
         id: "status".to_owned(),
         of: vec![said("Desk", "quant-demo")],
         is_kept_whole: true,
-        charts: vec![matrix],
+        charts: vec![subject, matrix],
     }
 }
 
@@ -160,18 +165,103 @@ fn pnl_bars_space() -> SpaceModel {
     }
 }
 
+fn observation_space() -> SpaceModel {
+    let last_read = RecordedInstant::from_nanos(1_796_126_710 * 1_000_000_000);
+    let age = format_age(last_read.epoch_secs + 4 * 60, last_read.epoch_secs);
+
+    let chart = ChartModel {
+        id: "observation".to_owned(),
+        title: "Observation \u{d7} State".to_owned(),
+        said: vec![said("Feed", "venue-b")],
+        of_whole: Vec::new(),
+        x: Axis::Bands(vec![named("State", "Reading")]),
+        y: Axis::Bands(vec![
+            Band {
+                id: "obs:last-read".to_owned(),
+                label: Some("Observation".to_owned()),
+                value: Some("Last read".to_owned()),
+                figure: Some(last_read.as_written.clone()),
+                ..Band::default()
+            },
+            Band {
+                id: "obs:refresh".to_owned(),
+                label: Some("Observation".to_owned()),
+                value: Some("Refresh".to_owned()),
+                tone: Tone::Warn,
+                figure: Some("venue-b snapshot timeout".to_owned()),
+                ..Band::default()
+            },
+            Band {
+                id: "obs:completeness".to_owned(),
+                label: Some("Observation".to_owned()),
+                value: Some("Completeness".to_owned()),
+                tone: Tone::Warn,
+                figure: Some("secondary venue feed delayed 45s".to_owned()),
+                ..Band::default()
+            },
+        ]),
+        marks: vec![
+            Mark {
+                id: "m-obs-last-read".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(0),
+                shape: Shape::Filled,
+                tone: Tone::Dim,
+                text: Some(age.clone()),
+                amount: None,
+                needs_attention: false,
+                index: Vec::new(),
+                card: vec![said("Recorded", last_read.as_written), said("Age", age)],
+                note: Vec::new(),
+                fold: Vec::new(),
+            },
+            Mark {
+                id: "m-obs-refresh".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(1),
+                shape: Shape::Hollow,
+                tone: Tone::Warn,
+                text: Some("Failed".to_owned()),
+                amount: None,
+                needs_attention: true,
+                index: Vec::new(),
+                card: vec![said("Status", "Stale")],
+                note: vec![said("Reason", "venue-b snapshot timeout")],
+                fold: Vec::new(),
+            },
+            Mark {
+                id: "m-obs-completeness".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(2),
+                shape: Shape::Hollow,
+                tone: Tone::Warn,
+                text: Some("Partial".to_owned()),
+                amount: None,
+                needs_attention: false,
+                index: Vec::new(),
+                card: vec![said("Completeness", "Partial")],
+                note: vec![said("Note", "secondary venue feed delayed 45s")],
+                fold: Vec::new(),
+            },
+        ],
+    };
+
+    SpaceModel {
+        id: "observation".to_owned(),
+        of: Vec::new(),
+        is_kept_whole: false,
+        charts: vec![chart],
+    }
+}
+
 /// Renders the full standalone HTML page, MCP view shell HTML, and text outline.
 #[must_use]
 pub fn render_board() -> (String, String, String) {
-    let spaces = vec![strategy_status_space(), pnl_bars_space()];
-    let completeness = DataCompleteness::Partial {
-        notes: vec!["secondary venue feed delayed 45s".to_owned()],
-    };
-    let staleness = Staleness {
-        last_read: RecordedInstant::from_nanos(1_796_126_710 * 1_000_000_000),
-        age_when_drawn: Some("4 min ago".to_owned()),
-        reason: "venue-b snapshot timeout".to_owned(),
-    };
+    let spaces = vec![
+        strategy_status_space(),
+        pnl_bars_space(),
+        observation_space(),
+    ];
     let outline = spaces
         .iter()
         .flat_map(|s| &s.charts)
@@ -179,29 +269,18 @@ pub fn render_board() -> (String, String, String) {
         .collect::<Vec<_>>()
         .join("\n");
 
-    let spaces_for_dom = spaces;
     let body = dioxus_ssr::render_element(rsx! {
         div { class: "w-page",
-            AppFrame {
-                brand: "quant-board".to_owned(),
-                fields: rsx! {
-                    Field { label: "Book", value: "demo-live".to_owned() }
-                    Field { label: "Strategies", value: "2".to_owned() }
+            Spaces {
+                spaces,
+                open: vec!["+m-mr-live".to_owned()],
+                lead: rsx! {
+                    Verdict {
+                        word: "Review".to_owned(),
+                        tone: VerdictTone::Warn,
+                        needs_attention: true,
+                    }
                 },
-                staleness: Some(staleness),
-                CompletenessCallout { completeness: completeness.clone() }
-                Spaces {
-                    spaces: spaces_for_dom,
-                    open: vec!["+m-mr-live".to_owned()],
-                    lead: rsx! {
-                        Verdict {
-                            word: "Review".to_owned(),
-                            tone: VerdictTone::Warn,
-                            needs_attention: true,
-                        }
-                        CompletenessBadge { completeness }
-                    },
-                }
             }
         }
     });
@@ -249,19 +328,24 @@ mod tests {
     fn quant_board_renders_valid_html_mcp_shell_and_text_outline() {
         let (page_html, mcp_html, outline) = render_board();
         assert!(page_html.starts_with("<!doctype html>"));
-        assert!(page_html.contains("class=\"w-frame\""));
-        assert!(page_html.contains("class=\"w-stale-banner\""));
-        assert!(page_html.contains("data-completeness=\"partial\""));
+        assert!(page_html.contains("class=\"w-spaces\""));
+        assert!(page_html.contains("data-point=\"true\""));
+        assert!(page_html.contains("data-space=\"observation\""));
         assert!(page_html.contains("data-needs-attention=\"true\""));
         assert!(page_html.contains("role=\"table\""));
         assert!(page_html.contains("+$25,400 USD"));
+        assert!(page_html.contains("2026-12-01T12:05:10Z"));
+        assert!(page_html.contains("secondary venue feed delayed 45s"));
         assert!(!page_html.contains("text-transform"));
 
         assert!(mcp_html.contains("validateHostHandshake"));
         assert!(mcp_html.contains("quant_board_page"));
 
+        assert!(outline.contains("quant-board [quant-board]: Book demo-live, Strategies 2"));
         assert!(outline.contains("Strategy \u{d7} Stage [strategy-matrix]"));
         assert!(outline.contains("(needs attention)"));
         assert!(outline.contains("Gate \u{d7} Result [gate-detail]"));
+        assert!(outline.contains("Observation \u{d7} State [observation]"));
+        assert!(outline.contains("secondary venue feed delayed 45s"));
     }
 }

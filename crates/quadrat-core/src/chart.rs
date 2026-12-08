@@ -424,6 +424,20 @@ pub fn product_of(down: &[Band], across: &[Band]) -> String {
     product(&of(down), &of(across))
 }
 
+/// Builds a 0-axis point chart representing a single subject and the dimensions stated of it.
+#[must_use]
+pub fn point(id: &str, title: &str, head: Vec<Said>) -> ChartModel {
+    ChartModel {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        said: head,
+        of_whole: Vec::new(),
+        x: Axis::Bands(Vec::new()),
+        y: Axis::Bands(Vec::new()),
+        marks: Vec::new(),
+    }
+}
+
 /// Builds a simple labelled [`Band`] whose `id` equals `value`.
 #[must_use]
 pub fn named(label: &str, value: impl Into<String>) -> Band {
@@ -632,6 +646,21 @@ mod tests {
 
         mark.shape = Shape::Value;
         assert_eq!(mark.peek_json(false, None), None);
+    }
+
+    #[test]
+    fn point_builder_creates_zero_axis_subject_chart() {
+        let chart = point(
+            "subject",
+            "Subject",
+            vec![said("Scope", "demo"), said("Count", "2")],
+        );
+        assert_eq!(chart.id, "subject");
+        assert_eq!(chart.title, "Subject");
+        assert_eq!(chart.said, vec![said("Scope", "demo"), said("Count", "2")]);
+        assert!(chart.x.bands().is_empty());
+        assert!(chart.y.bands().is_empty());
+        assert!(chart.marks.is_empty());
     }
 
     #[test]

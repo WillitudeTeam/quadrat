@@ -128,22 +128,23 @@ pub const MOTION_CSS: &str = r#"
   }
 }
 
-/* In-flight refresh indicator on the frame header's lower edge. */
-[data-turn] .w-frame-head {
+/* In-flight refresh indicator on the spaces container's top edge. */
+[data-turn] .w-spaces {
   position: relative;
 }
 
-[data-turn] .w-frame-head::after {
+[data-turn] .w-spaces::after {
   content: "";
   position: absolute;
-  right: -1px;
-  bottom: -1px;
-  left: -1px;
+  top: 0;
+  right: 0;
+  left: 0;
   height: 2px;
   background-color: transparent;
+  pointer-events: none;
 }
 
-[data-turn] .w-frame-head[data-under-way="true"]::after {
+[data-turn] .w-spaces[data-under-way="true"]::after {
   background-color: var(--w-series);
   opacity: 0.8;
   transition: background-color 150ms ease-out;
@@ -251,8 +252,8 @@ pub fn use_readings(in_sight: bool) -> Readings {
     })
 }
 
-/// For the `data-under-way` attribute of the frame: `Some("true")` while the host is reading its
-/// book again. A host that draws once reads once, before anything is drawn, and says nothing.
+/// For the `data-under-way` attribute of [`crate::Spaces`]: `Some("true")` while the host is
+/// reading again. A host that draws once reads once, before anything is drawn, and says nothing.
 pub fn use_under_way() -> Option<&'static str> {
     let readings = use_hook(try_consume_context::<Readings>)?;
     (readings.under_way)().then_some("true")
@@ -318,20 +319,29 @@ mod tests {
     use dioxus::core::NoOpMutations;
 
     use super::*;
-    use crate::primitives::{Field, Verdict, VerdictTone};
+    use crate::chart::Spaces;
+    use crate::verdict::{Verdict, VerdictTone};
+
+    #[component]
+    fn ObservedValue(value: String) -> Element {
+        let changed = use_changed(&value);
+        rsx! {
+            dd { class: "w-value", title: "{value}", "data-changed": changed, "{value}" }
+        }
+    }
 
     /// What a host that reads again draws: three places that show one value, and one that
     /// shows another.
     fn places(value: Signal<String>) -> Element {
         rsx! {
             dl {
-                Field { label: "Status", value: value() }
+                ObservedValue { value: value() }
             }
             Verdict { word: value(), tone: VerdictTone::Pass }
             dl {
-                Field { label: "Used", value: value() }
+                ObservedValue { value: value() }
                 // What does not change is never marked, whatever else does.
-                Field { label: "Cap", value: "200".to_owned() }
+                ObservedValue { value: "200".to_owned() }
             }
         }
     }
@@ -401,10 +411,7 @@ mod tests {
             html.contains("title=\"breach\" data-changed=\"true\">breach</dd>"),
             "{html}"
         );
-        assert!(
-            html.contains("data-tone=\"plain\" title=\"200\">200</dd>"),
-            "{html}"
-        );
+        assert!(html.contains("title=\"200\">200</dd>"), "{html}");
         // The mark lasts until the next reading, which the owner has watched arrive.
         reads(&mut dom, "breach", true);
         assert_eq!(marks(&mut dom), 0);
@@ -450,11 +457,10 @@ mod tests {
         assert_eq!(marks(&mut dom), 0);
     }
 
-    /// What a frame says of the host's own reading.
-    fn frame() -> Element {
-        let under_way = use_under_way();
+    /// What [`Spaces`] says of the host's own reading.
+    fn spaces_host() -> Element {
         rsx! {
-            header { "data-under-way": under_way }
+            Spaces { spaces: Vec::new() }
         }
     }
 
@@ -462,7 +468,7 @@ mod tests {
     fn a_reading_is_said_to_be_under_way_while_it_is_and_the_desk_is_in_sight() {
         fn reading_again() -> Element {
             use_readings(true);
-            frame()
+            spaces_host()
         }
         let mut dom = VirtualDom::new(reading_again);
         dom.rebuild_in_place();
@@ -472,8 +478,8 @@ mod tests {
             dom.render_immediate(&mut NoOpMutations);
             dioxus_ssr::render(&dom)
         };
-        let lit = "<header data-under-way=\"true\"></header>";
-        let dark = "<header></header>";
+        let lit = "<div class=\"w-spaces\" data-under-way=\"true\" aria-busy=\"true\"></div>";
+        let dark = "<div class=\"w-spaces\"></div>";
         // Before the host has said anything, nothing is under way.
         assert_eq!(after(&|_| {}), dark);
         // It lasts while the reading does, and is gone when the host says the reading is over.
@@ -492,9 +498,9 @@ mod tests {
         assert_eq!(after(&|readings| readings.say_under_way(true, false)), dark);
 
         // A host that draws once has read before it drew: nothing is under way on its page.
-        let mut dom = VirtualDom::new(frame);
+        let mut dom = VirtualDom::new(spaces_host);
         dom.rebuild_in_place();
-        assert_eq!(dioxus_ssr::render(&dom), "<header></header>");
+        assert_eq!(dioxus_ssr::render(&dom), dark);
     }
 
     #[test]

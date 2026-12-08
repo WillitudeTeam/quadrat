@@ -1,18 +1,15 @@
-//! Example Korean + English personal accounting ledger proving `quadrat` renders monochrome
-//! print-ready hierarchical account balances, exact decimal quantities (`KRW`, `m²`), monthly
-//! cashflow bars, unavailable-source notices, and MCP view shells with zero domain dependencies.
+//! Example Korean + English personal accounting ledger proving `quadrat` expresses subject
+//! context, monochrome print-ready hierarchical account balances, exact decimal quantities
+//! (`KRW`, `m²`), monthly cashflow bars, unavailable-source diagnostics, and MCP view shells
+//! through one unified low-entropy dimensional model with zero domain dependencies.
 
 use dioxus::prelude::*;
 use quadrat_core::{
-    Axis, Band, BarScale, ChartModel, DataCompleteness, Line, Mark, NoticeModel, Place, Quantity,
-    Shape, SignedDirection, SpaceModel, TimeSpec, Tone, VerdictTone, chart_text, figures, named,
-    said,
+    Axis, Band, BarScale, ChartModel, Line, Mark, Place, Quantity, Shape, SignedDirection,
+    SpaceModel, TimeSpec, Tone, VerdictTone, chart_text, figures, named, point, said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
-use quadrat_ui::{
-    AppFrame, CompletenessBadge, CompletenessCallout, Field, Notice, PAGE_CSS, Spaces, ThemePreset,
-    Verdict, ZOOM_LINES_CSS, quadrat_rules_css_for,
-};
+use quadrat_ui::{PAGE_CSS, Spaces, ThemePreset, Verdict, ZOOM_LINES_CSS, quadrat_rules_css_for};
 
 fn account_band(id: &str, group: &str, name: &str, amount: &Quantity) -> Band {
     Band {
@@ -31,6 +28,15 @@ fn account_band(id: &str, group: &str, name: &str, amount: &Quantity) -> Band {
 }
 
 fn balance_sheet_space() -> SpaceModel {
+    let subject = point(
+        "accounting-ledger",
+        "accounting-ledger",
+        vec![
+            said("원장", "personal-2026.beancount"),
+            said("기준 통화", "KRW"),
+        ],
+    );
+
     let apt_value = Quantity::new("\u{20a9}680,000,000")
         .with_unit("KRW")
         .with_direction(SignedDirection::Positive)
@@ -128,7 +134,7 @@ fn balance_sheet_space() -> SpaceModel {
         id: "balance-sheet".to_owned(),
         of: vec![said("원장", "personal-2026")],
         is_kept_whole: true,
-        charts: vec![chart],
+        charts: vec![subject, chart],
     }
 }
 
@@ -183,21 +189,145 @@ fn cashflow_space() -> SpaceModel {
     }
 }
 
+fn source_diagnostics_space() -> SpaceModel {
+    let chart = ChartModel {
+        id: "source-diagnostics".to_owned(),
+        title: "수집 원천 \u{d7} 상태".to_owned(),
+        said: vec![said("파일", "bank-2026-12.csv")],
+        of_whole: Vec::new(),
+        x: Axis::Bands(vec![named("상태", "상태")]),
+        y: Axis::Bands(vec![
+            Band {
+                id: "src:completeness".to_owned(),
+                label: Some("항목".to_owned()),
+                value: Some("완전성".to_owned()),
+                tone: Tone::Fail,
+                figure: Some("은행 거래내역 CSV를 찾지 못했습니다.".to_owned()),
+                ..Band::default()
+            },
+            Band {
+                id: "src:reason".to_owned(),
+                label: Some("항목".to_owned()),
+                value: Some("원인".to_owned()),
+                tone: Tone::Warn,
+                figure: Some("open failed: bank-2026-12.csv not found".to_owned()),
+                ..Band::default()
+            },
+            Band {
+                id: "src:path".to_owned(),
+                label: Some("항목".to_owned()),
+                value: Some("경로".to_owned()),
+                figure: Some("~/ledger/imports/bank-2026-12.csv".to_owned()),
+                ..Band::default()
+            },
+            Band {
+                id: "src:config".to_owned(),
+                label: Some("항목".to_owned()),
+                value: Some("설정".to_owned()),
+                figure: Some("import_dir = \"~/ledger/imports\"".to_owned()),
+                ..Band::default()
+            },
+            Band {
+                id: "src:action".to_owned(),
+                label: Some("항목".to_owned()),
+                value: Some("조치".to_owned()),
+                figure: Some("CSV 파일을 지정 경로에 두고 다시 실행".to_owned()),
+                ..Band::default()
+            },
+        ]),
+        marks: vec![
+            Mark {
+                id: "m-src-completeness".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(0),
+                shape: Shape::Hollow,
+                tone: Tone::Fail,
+                text: Some("미수집".to_owned()),
+                amount: None,
+                needs_attention: true,
+                index: Vec::new(),
+                card: vec![said("완전성", "Unavailable")],
+                note: vec![said("요약", "은행 자동 수집 데이터를 불러올 수 없습니다.")],
+                fold: Vec::new(),
+            },
+            Mark {
+                id: "m-src-reason".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(1),
+                shape: Shape::Filled,
+                tone: Tone::Warn,
+                text: Some("오류".to_owned()),
+                amount: None,
+                needs_attention: false,
+                index: Vec::new(),
+                card: vec![said("오류", "ENOENT")],
+                note: Vec::new(),
+                fold: Vec::new(),
+            },
+            Mark {
+                id: "m-src-path".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(2),
+                shape: Shape::Value,
+                tone: Tone::Dim,
+                text: Some("CSV".to_owned()),
+                amount: None,
+                needs_attention: false,
+                index: Vec::new(),
+                card: Vec::new(),
+                note: Vec::new(),
+                fold: Vec::new(),
+            },
+            Mark {
+                id: "m-src-config".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(3),
+                shape: Shape::Value,
+                tone: Tone::Dim,
+                text: Some("config".to_owned()),
+                amount: None,
+                needs_attention: false,
+                index: Vec::new(),
+                card: Vec::new(),
+                note: Vec::new(),
+                fold: Vec::new(),
+            },
+            Mark {
+                id: "m-src-action".to_owned(),
+                x: Place::Band(0),
+                y: Place::Band(4),
+                shape: Shape::Hollow,
+                tone: Tone::Warn,
+                text: Some("필요".to_owned()),
+                amount: None,
+                needs_attention: false,
+                index: Vec::new(),
+                card: Vec::new(),
+                note: vec![said(
+                    "안내",
+                    "내보낸 CSV 파일을 지정된 경로에 두고 다시 실행하세요.",
+                )],
+                fold: Vec::new(),
+            },
+        ],
+    };
+
+    SpaceModel {
+        id: "source-diagnostics".to_owned(),
+        of: Vec::new(),
+        is_kept_whole: false,
+        charts: vec![chart],
+    }
+}
+
 /// Renders the monochrome print-ready HTML page, MCP view shell HTML, and text outline.
 #[must_use]
 pub fn render_ledger() -> (String, String, String) {
-    let spaces = vec![balance_sheet_space(), cashflow_space()];
-    let completeness = DataCompleteness::Unavailable {
-        reason: "은행 거래내역 CSV(bank-2026-12.csv)를 찾지 못했습니다.".to_owned(),
-    };
-    let bank_notice = NoticeModel {
-        headline: "은행 자동 수집 데이터를 불러올 수 없습니다.".to_owned(),
-        reason: Some("open failed: bank-2026-12.csv not found".to_owned()),
-        severity: VerdictTone::Warn,
-        explanation: Some("내보낸 CSV 파일을 지정된 경로에 두고 다시 실행하세요.".to_owned()),
-        details: vec![said("경로", "~/ledger/imports/bank-2026-12.csv")],
-        code_block: Some("import_dir = \"~/ledger/imports\"".to_owned()),
-    };
+    let spaces = vec![
+        balance_sheet_space(),
+        cashflow_space(),
+        source_diagnostics_space(),
+    ];
     let outline = spaces
         .iter()
         .flat_map(|s| &s.charts)
@@ -207,24 +337,14 @@ pub fn render_ledger() -> (String, String, String) {
 
     let body = dioxus_ssr::render_element(rsx! {
         div { class: "w-page",
-            AppFrame {
-                brand: "accounting-ledger".to_owned(),
-                fields: rsx! {
-                    Field { label: "원장", value: "personal-2026.beancount".to_owned() }
-                    Field { label: "기준 통화", value: "KRW".to_owned() }
+            Spaces {
+                spaces,
+                lead: rsx! {
+                    Verdict {
+                        word: "미대사".to_owned(),
+                        tone: VerdictTone::Warn,
+                    }
                 },
-                CompletenessCallout { completeness: completeness.clone() }
-                Spaces {
-                    spaces,
-                    lead: rsx! {
-                        Verdict {
-                            word: "미대사".to_owned(),
-                            tone: VerdictTone::Warn,
-                        }
-                        CompletenessBadge { completeness }
-                    },
-                }
-                Notice { model: bank_notice }
             }
         }
     });
@@ -266,23 +386,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accounting_ledger_renders_korean_monochrome_print_and_unavailable_notice() {
+    fn accounting_ledger_renders_korean_monochrome_print_and_source_diagnostics() {
         let (page_html, mcp_html, outline) = render_ledger();
         assert!(page_html.starts_with("<!doctype html>\n<html lang=\"ko\" data-theme=\"light\">"));
         assert!(page_html.contains("word-break: keep-all;"));
         assert!(page_html.contains("@media print"));
-        assert!(page_html.contains("data-completeness=\"unavailable\""));
-        assert!(page_html.contains("class=\"w-notice\""));
+        assert!(page_html.contains("data-point=\"true\""));
+        assert!(page_html.contains("data-space=\"source-diagnostics\""));
         assert!(page_html.contains("강남 아파트 101호"));
         assert!(page_html.contains("84.95 m\u{b2}"));
         assert!(page_html.contains("\u{20a9}680,000,000 KRW"));
+        assert!(page_html.contains("open failed: bank-2026-12.csv not found"));
         assert!(!page_html.contains("text-transform"));
 
         assert!(mcp_html.contains("validateHostHandshake"));
         assert!(mcp_html.contains("accounting_ledger_page"));
 
+        assert!(outline.contains("accounting-ledger [accounting-ledger]"));
         assert!(outline.contains("자산·부채 현황 \u{d7} 기준일 [balance-sheet]"));
         assert!(outline.contains("Assets:RealEstate"));
         assert!(outline.contains("월간 현금흐름 (Monthly Cashflow) [monthly-cashflow]"));
+        assert!(outline.contains("수집 원천 \u{d7} 상태 [source-diagnostics]"));
     }
 }

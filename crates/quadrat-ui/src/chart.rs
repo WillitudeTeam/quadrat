@@ -19,7 +19,7 @@ use quadrat_core::{
     spaces_view,
 };
 
-use crate::motion::use_changed;
+use crate::motion::{use_changed, use_under_way};
 use crate::touch::{Touch, use_touches};
 
 /// Whether the host attaches interactive popover handlers (pointer + keyboard `Enter`/`Space`)
@@ -29,6 +29,55 @@ use crate::touch::{Touch, use_touches};
 pub struct InteractivePeek(pub bool);
 
 pub const CHART_CSS: &str = r#"
+/* Two typographic voices shared across every chart head, axis label, and value cell:
+   labels in sans muted, data values in tabular monospace verbatim. */
+.w-fields {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  min-width: 0;
+}
+
+.w-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.w-label {
+  font-family: var(--w-font-sans);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--w-text-muted);
+  white-space: nowrap;
+}
+
+.w-value {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--w-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums lining-nums;
+  word-spacing: -0.3em;
+  color: var(--w-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.6;
+}
+
+.w-value[data-tone="warn"] {
+  color: var(--w-warn-text);
+}
+
+.w-value[data-tone="fail"] {
+  color: var(--w-fail-text);
+}
+
 /* The desk's spaces. The status is as wide as the desk, and so is the line that says what is
    fixed, and so is a space of more than one table, whether the others are further axes beside
    its chart or tables of their own under it; the others stand two abreast, each as wide as its
@@ -42,8 +91,8 @@ pub const CHART_CSS: &str = r#"
   min-width: 0;
 }
 
-/* A space is one thing and the next is another: each stands inside a line of its own, so that
-   with all of them in sight none is read as part of its neighbour. Two abreast are as tall as
+/* A space is one thing and the next is another: every space wears the same reticle frame and
+   1px hairline border, with zero exception boxes outside the grid. Two abreast are as tall as
    each other, and their lines meet the same rows. */
 .w-space {
   position: relative;
@@ -53,7 +102,10 @@ pub const CHART_CSS: &str = r#"
   min-width: 0;
   box-sizing: border-box;
   padding: 12px 14px 14px;
-  border: 1px solid var(--w-border-strong);
+  border-radius: var(--w-r-none);
+  background: var(--w-hud-reticle-bg);
+  background-origin: border-box;
+  border: 1px solid var(--w-border);
 }
 
 /* Simultaneous zoomed child windows unfolded from a parent cell mark (`+id`).
@@ -116,7 +168,10 @@ pub const CHART_CSS: &str = r#"
   min-width: 100%;
   box-sizing: border-box;
   padding: 12px 14px;
-  border: 1px solid var(--w-border-strong);
+  border-radius: var(--w-r-none);
+  background: var(--w-hud-reticle-bg);
+  background-origin: border-box;
+  border: 1px solid var(--w-border);
 }
 
 .w-fixed-line {
@@ -179,6 +234,10 @@ pub const CHART_CSS: &str = r#"
   cursor: pointer;
 }
 
+.w-fixed-at:hover {
+  background: var(--w-surface-2);
+}
+
 .w-fixed-at:focus-visible {
   outline: 2px solid var(--w-accent-border);
   outline-offset: 2px;
@@ -232,6 +291,27 @@ pub const CHART_CSS: &str = r#"
   font-weight: 600;
   color: var(--w-text-strong);
   white-space: nowrap;
+}
+
+/* A 0-axis point chart names the subject in the display voice and parts from sibling charts
+   by the same hairline rule used across every plot. */
+.w-chart[data-point="true"]:not(:last-child) {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--w-border-subtle);
+}
+
+.w-chart[data-point="true"] > .w-chart-head {
+  align-items: center;
+  gap: 16px;
+}
+
+.w-chart[data-point="true"] > .w-chart-head > .w-chart-title {
+  font-family: var(--w-font-display);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  padding-right: 14px;
+  border-right: 1px solid var(--w-border);
 }
 
 .w-chart-codomain {
@@ -1728,6 +1808,7 @@ pub fn Chart(
                    "aria-label": "{model.title}",
                    "data-chart": "{model.id}",
                    "data-x": x_kind,
+                   "data-point": is_point.then_some("true"),
                    "data-parent-mark": parent_mark_id,
                    "data-unfolded-child": parent_mark_id.is_some().then_some("true"),
                    "data-compact": compact.then_some("true"),
@@ -2252,8 +2333,12 @@ pub fn Spaces(
     };
     let whole: Vec<DrawnSpace> = whole.into_iter().map(to_drawn).collect();
     let rest: Vec<DrawnSpace> = rest.into_iter().map(to_drawn).collect();
+    let under_way = use_under_way();
     rsx! {
-        div { class: "w-spaces",
+        div {
+            class: "w-spaces",
+            "data-under-way": under_way,
+            "aria-busy": under_way,
             for space in whole {
                 section {
                     key: "{space.id}",

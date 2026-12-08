@@ -383,8 +383,7 @@ macro_rules! print_css {
   }
 
   .w-space,
-  .w-chart,
-  .w-section {
+  .w-chart {
     break-inside: avoid;
     page-break-inside: avoid;
   }

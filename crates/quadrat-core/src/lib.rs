@@ -1,4 +1,4 @@
-//! Domain-agnostic models for 2-axis charts, spaces, scales, status notices, text outlines,
+//! Domain-agnostic models for 2-axis charts, spaces, scales, verdicts, text outlines,
 //! and UTC ages.
 //!
 //! Every type and function here is pure data and carries no domain vocabulary.
@@ -12,7 +12,7 @@ pub mod text;
 
 pub use chart::{
     Axis, Band, ChartModel, Line, Mark, Naming, Place, RealAxis, Said, Shape, Tone, figures, named,
-    product, product_of, said,
+    point, product, product_of, said,
 };
 pub use clock::{
     RecordedInstant, SECS_PER_DAY, TimeSpec, format_age, format_iso8601_utc, format_nanos_utc,
@@ -23,5 +23,5 @@ pub use space::{
     FixedModel, Nothing, SpaceModel, SpaceView, SpacesView, UnfoldedHead, select_spaces,
     spaces_view,
 };
-pub use status::{DataCompleteness, NoticeModel, Staleness, VerdictTone};
+pub use status::VerdictTone;
 pub use text::{chart_text, text_of};

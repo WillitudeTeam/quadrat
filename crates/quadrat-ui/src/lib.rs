@@ -9,9 +9,9 @@ pub mod chart;
 pub mod faces;
 pub mod motion;
 pub mod page;
-pub mod primitives;
 pub mod theme;
 pub mod touch;
+pub mod verdict;
 
 pub use chart::{CHART_CSS, Chart, InteractivePeek, Spaces, drawn_together};
 #[cfg(feature = "latin-faces")]
@@ -20,16 +20,12 @@ pub use motion::{MOTION_CSS, Readings, Turned, use_changed, use_readings, use_un
 pub use page::{PAGE_CSS, ZOOM_LINES_CSS, ZOOM_LINES_JS};
 #[cfg(feature = "ssr")]
 pub use page::{chart_page, chart_page_with_css};
-pub use primitives::{
-    AppFrame, Callout, CompletenessBadge, CompletenessCallout, FIELD_CSS, FRAME_CSS, Field,
-    HostClock, InstantField, NOTICE_CSS, Notice, PANEL_CSS, SECTION_CSS, STATUS_CSS, StaleBanner,
-    VERDICT_CSS, Verdict, VerdictTone,
-};
 pub use theme::{
     DARK_TOKENS, KOREAN_FONT_CSS, LIGHT_TOKENS, MONOCHROME_DARK_TOKENS, MONOCHROME_LIGHT_TOKENS,
     MONOCHROME_THEME_CSS, PRINT_CSS, THEME_CSS, ThemePreference, ThemePreset,
 };
 pub use touch::{Touch, Touches, use_touches};
+pub use verdict::{VERDICT_CSS, Verdict, VerdictTone};
 
 /// Every stylesheet rule carried by `quadrat-ui` for the default theme, without embedded
 /// font faces.
@@ -42,17 +38,7 @@ pub fn quadrat_rules_css() -> String {
 /// [`KOREAN_FONT_CSS`].
 #[must_use]
 pub fn quadrat_rules_css_for(preset: ThemePreset, korean_fonts: bool) -> String {
-    let mut parts = vec![
-        preset.css(),
-        FIELD_CSS,
-        VERDICT_CSS,
-        SECTION_CSS,
-        FRAME_CSS,
-        STATUS_CSS,
-        NOTICE_CSS,
-        CHART_CSS,
-        MOTION_CSS,
-    ];
+    let mut parts = vec![preset.css(), VERDICT_CSS, CHART_CSS, MOTION_CSS];
     if korean_fonts {
         parts.insert(1, KOREAN_FONT_CSS);
     }
@@ -80,7 +66,6 @@ mod tests {
             ("PRINT_CSS", PRINT_CSS.to_owned()),
             ("KOREAN_FONT_CSS", KOREAN_FONT_CSS.to_owned()),
             ("PAGE_CSS", PAGE_CSS.to_owned()),
-            ("PANEL_CSS", PANEL_CSS.to_owned()),
             ("ZOOM_LINES_CSS", ZOOM_LINES_CSS.to_owned()),
         ]
     }
@@ -127,7 +112,6 @@ mod tests {
     fn every_theme_token_is_used_by_some_stylesheet() {
         let mut all = quadrat_rules_css();
         all.push_str(PAGE_CSS);
-        all.push_str(PANEL_CSS);
         all.push_str(ZOOM_LINES_CSS);
 
         for (label, theme_css) in [
