@@ -111,6 +111,9 @@ pub const CHART_CSS: &str = r#"
   display: flex;
   flex-direction: column;
   gap: 18px;
+  width: fit-content;
+  max-width: 100%;
+  justify-self: start;
   min-width: 0;
   box-sizing: border-box;
   padding: 12px 14px 14px;
@@ -126,6 +129,7 @@ pub const CHART_CSS: &str = r#"
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
   margin-top: 22px;
   min-width: 0;
@@ -140,6 +144,8 @@ pub const CHART_CSS: &str = r#"
 
 .w-chart[data-unfolded-child="true"] {
   position: relative;
+  width: fit-content;
+  max-width: 100%;
   box-sizing: border-box;
   padding: 10px 12px 12px;
   border: 1px solid color-mix(in srgb, var(--w-accent-border) 62%, var(--w-border-strong));
@@ -147,6 +153,7 @@ pub const CHART_CSS: &str = r#"
 }
 
 .w-chart[data-unfolded-child="true"][data-compact="true"] {
+  width: 100%;
   padding: 8px 10px 10px;
 }
 
@@ -278,7 +285,7 @@ pub const CHART_CSS: &str = r#"
 
 .w-chart {
   --w-chart-unit: 30px;
-  --w-chart-step: 112px;
+  --w-chart-step: 76px;
   --w-chart-real: 150px;
   display: flex;
   flex-direction: column;
@@ -341,6 +348,8 @@ pub const CHART_CSS: &str = r#"
 .w-chart-plot {
   display: grid;
   align-items: stretch;
+  width: fit-content;
+  max-width: 100%;
 }
 
 /* Exact X <-> Y transpose-symmetric orthogonal axis spines:
@@ -783,16 +792,16 @@ pub const CHART_CSS: &str = r#"
   padding: 0 8px;
 }
 
-/* A cell asks for no width of its own: the bands share the room, and a text that does not fit
-   its band is cut where the band ends, as a name across is. */
+/* Band cells contribute intrinsic width inside compact `fit-content` grids while truncating
+   cleanly when constrained; Concept axes cap runaway prose columns at 240px. */
 .w-chart-cell[data-x="band"] {
-  width: 0;
-  min-width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
-/* Beside attribute columns size to the widest cell value as well as their header. */
-.w-chart-cell[data-beside][data-x="band"] {
-  width: auto;
+.w-chart[data-x-kind="concept"] .w-chart-cell[data-x="band"],
+.w-chart[data-x-kind="concept"] .w-chart-x[data-kind="band"] {
+  max-width: 240px;
 }
 
 .w-chart-cell[data-x="real"] {
@@ -1870,18 +1879,34 @@ pub fn Chart(
     let y_bands = model.y.bands().to_vec();
     let (x_kind, x_tracks, columns) = match &model.x {
         Axis::Bands { bands, .. } if bands.is_empty() => ("band", 0, String::new()),
-        Axis::Bands { bands, .. } => (
+        Axis::Bands {
+            kind: AxisKind::Time | AxisKind::Space,
+            bands,
+            ..
+        } => (
             "band",
             bands.len(),
             format!("repeat({}, minmax(var(--w-chart-step), 1fr))", bands.len()),
+        ),
+        Axis::Bands {
+            kind: AxisKind::Concept,
+            bands,
+            ..
+        } => (
+            "band",
+            bands.len(),
+            format!(
+                "repeat({}, minmax(var(--w-chart-step), max-content))",
+                bands.len()
+            ),
         ),
         Axis::Real(_) => (
             "real",
             1,
             if compact {
-                "minmax(90px, 1fr)".to_owned()
+                "minmax(140px, 1fr)".to_owned()
             } else {
-                "minmax(320px, 1fr)".to_owned()
+                "minmax(280px, 340px)".to_owned()
             },
         ),
     };
@@ -2865,9 +2890,10 @@ mod tests {
         model: ChartModel,
         #[props(default)] beside: Vec<ChartModel>,
         #[props(default)] unfolded_marks: Vec<String>,
+        #[props(default)] compact: bool,
     ) -> Element {
         rsx! {
-            Chart { model, beside, unfolded_marks, on_open: move |_: String| {} }
+            Chart { model, beside, unfolded_marks, compact, on_open: move |_: String| {} }
         }
     }
 
@@ -3420,6 +3446,80 @@ mod tests {
         assert!(
             !plain_html.contains("class=\"w-chart-caption\""),
             "{plain_html}"
+        );
+    }
+
+    #[test]
+    fn compact_track_sizing_is_driven_by_axis_and_axis_kind() {
+        let time_chart = ChartModel {
+            id: "time".to_owned(),
+            title: String::new(),
+            x: Axis::time(vec![band("M", "Nov", &[]), band("M", "Dec", &[])]).with_name("Time"),
+            y: Axis::space(vec![band("S", "A", &[])]).with_name("Space"),
+            marks: Vec::new(),
+        };
+        let space_chart = ChartModel {
+            id: "space".to_owned(),
+            title: String::new(),
+            x: Axis::space(vec![band("S", "East", &[]), band("S", "West", &[])]).with_name("Zone"),
+            y: Axis::concept(vec![band("C", "X", &[])]).with_name("Item"),
+            marks: Vec::new(),
+        };
+        let concept_chart = ChartModel {
+            id: "concept".to_owned(),
+            title: String::new(),
+            x: Axis::concept(vec![band("C", "State", &[]), band("C", "Note", &[])])
+                .with_name("Field"),
+            y: Axis::concept(vec![band("R", "r1", &[])]).with_name("Row"),
+            marks: Vec::new(),
+        };
+        let real_chart = ChartModel {
+            id: "real".to_owned(),
+            title: "Delta".to_owned(),
+            x: Axis::Real(quadrat_core::RealAxis {
+                kind: AxisKind::Concept,
+                name: "USD".to_owned(),
+                ticks: vec![(0.0, "0".to_owned()), (100.0, "100".to_owned())],
+                is_signed: false,
+            }),
+            y: Axis::concept(vec![band("R", "r1", &[])]).with_name("Row"),
+            marks: Vec::new(),
+        };
+
+        let time_html = dioxus_ssr::render_element(rsx! { Alone { model: time_chart } });
+        let space_html = dioxus_ssr::render_element(rsx! { Alone { model: space_chart } });
+        let concept_html = dioxus_ssr::render_element(rsx! { Alone { model: concept_chart } });
+        let real_html = dioxus_ssr::render_element(rsx! { Alone { model: real_chart.clone() } });
+        let compact_real_html = dioxus_ssr::render_element(rsx! {
+            Alone { model: real_chart, compact: true }
+        });
+
+        assert!(
+            time_html.contains("repeat(2, minmax(var(--w-chart-step), 1fr))"),
+            "{time_html}"
+        );
+        assert!(
+            space_html.contains("repeat(2, minmax(var(--w-chart-step), 1fr))"),
+            "{space_html}"
+        );
+        assert!(
+            concept_html.contains("repeat(2, minmax(var(--w-chart-step), max-content))"),
+            "{concept_html}"
+        );
+        assert!(real_html.contains("minmax(280px, 340px)"), "{real_html}");
+        assert!(
+            compact_real_html.contains("minmax(140px, 1fr)"),
+            "{compact_real_html}"
+        );
+
+        assert!(CHART_CSS.contains("--w-chart-step: 76px;"));
+        assert!(CHART_CSS.contains("justify-self: start;"));
+        assert!(CHART_CSS.contains("align-items: flex-start;"));
+        assert!(CHART_CSS.contains("max-width: 240px;"));
+        assert!(!CHART_CSS.contains("min(max-content"));
+        assert!(
+            !CHART_CSS.contains(".w-chart-cell[data-x=\"band\"] {\n  width: 0;"),
+            "band cells must contribute intrinsic width inside fit-content grids"
         );
     }
 }
