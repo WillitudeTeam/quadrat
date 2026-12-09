@@ -324,20 +324,18 @@ pub const CHART_CSS: &str = r#"
   font-weight: 400;
 }
 
-.w-chart-codomain {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 4px;
-  row-gap: 1px;
+/* Quiet 1-line semantic caption above the plot when a chart carries a distinct mapping title
+   beyond its Y x X axis product (e.g. a named measure or relation). */
+.w-chart-caption {
   font-family: var(--w-font-sans);
-  font-size: 10.5px;
-  font-weight: 400;
-  color: var(--w-text-muted);
-}
-
-.w-chart-codomain-step {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--w-text-strong);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .w-chart-plot {
@@ -357,10 +355,9 @@ pub const CHART_CSS: &str = r#"
 
 .w-chart-x-spine {
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
-  column-gap: 8px;
+  justify-content: center;
   min-height: 28px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--w-border-subtle);
@@ -373,16 +370,6 @@ pub const CHART_CSS: &str = r#"
 
 .w-chart-x-spine[data-joined="true"] {
   border-right: 0;
-}
-
-.w-chart-x-spine > .w-chart-spine-label {
-  grid-column: 2;
-  justify-self: center;
-}
-
-.w-chart-x-spine > .w-chart-codomain {
-  grid-column: 3;
-  justify-self: end;
 }
 
 .w-chart-y-spine {
@@ -1095,6 +1082,33 @@ pub const CHART_CSS: &str = r#"
   text-overflow: ellipsis;
 }
 
+/* Cell-local identity of a nested chart owned by `mark.fold`: rendered beside the mark so
+   drilldown targets stay strictly attached to the cell that owns them. */
+.w-chart-fold-label {
+  font-family: var(--w-font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--w-text-secondary);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-chart-fold-label[data-paired="true"] {
+  color: var(--w-text-muted);
+  font-weight: 400;
+}
+
+.w-chart-fold-label[data-paired="true"]::before {
+  content: "\00b7\00a0";
+  color: var(--w-text-dim);
+}
+
+.w-chart-at[data-unfolded="true"] .w-chart-fold-label {
+  color: var(--w-series);
+}
+
 .w-chart-text[data-output="scalar"] {
   font-size: 11px;
   color: var(--w-text-primary);
@@ -1499,7 +1513,21 @@ fn MarkAt(
             format!("{amount} \u{b7} {says}")
         };
     }
-    if says.is_empty() && !mark.fold.is_empty() {
+    let fold_label = (on == "band" && !mark.fold.is_empty())
+        .then(|| {
+            mark.fold
+                .iter()
+                .map(ChartModel::display_title)
+                .filter(|title| !title.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .filter(|label| !label.is_empty());
+    if says.is_empty()
+        && let Some(label) = &fold_label
+    {
+        says = label.clone();
+    } else if says.is_empty() && !mark.fold.is_empty() {
         says = mark
             .fold
             .iter()
@@ -1628,6 +1656,14 @@ fn MarkAt(
                         on_press.call(());
                     },
                     {body}
+                    if let Some(label) = fold_label {
+                        span {
+                            class: "w-chart-fold-label",
+                            "data-paired": is_texted.then_some("true"),
+                            title: "{label}",
+                            "{label}"
+                        }
+                    }
                 }
             } else {
                 span {
@@ -1639,25 +1675,6 @@ fn MarkAt(
                     "aria-label": (interactive_leaf && !says.is_empty()).then_some(says.as_str()),
                     {body}
                 }
-            }
-        }
-    }
-}
-
-#[component]
-fn CodomainSteps(steps: Vec<String>) -> Element {
-    if steps.is_empty() {
-        return rsx! {};
-    }
-    let full = steps
-        .iter()
-        .map(|s| format!("\u{2192} {s}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    rsx! {
-        span { class: "w-chart-codomain", title: "{full}",
-            for step in steps {
-                span { class: "w-chart-codomain-step", "\u{2192} {step}" }
             }
         }
     }
@@ -1908,13 +1925,8 @@ pub fn Chart(
         1 + bands.iter().map(|band| band.under.len()).max().unwrap_or(0)
     };
     let is_joined = !beside.is_empty();
-    let own_codomain = model.folded_codomain_steps();
     let x_spine_label = match &model.x {
-        Axis::Real(real) => match &distinct_title {
-            Some(title) if !real.name.is_empty() => format!("{title} \u{b7} {}", real.name),
-            Some(title) => title.clone(),
-            None => real.name.clone(),
-        },
+        Axis::Real(real) => real.name.clone(),
         Axis::Bands { .. } => x_axis_name,
     };
     let x_band_repeats_spine = matches!(
@@ -1926,9 +1938,8 @@ pub fn Chart(
                 && !x_spine_label.is_empty()
                 && bands[0].value.as_deref().map(str::trim) == Some(x_spine_label.trim())
     );
-    let has_x_spine = x_tracks > 0
-        && (is_joined
-            || (!x_band_repeats_spine && (!x_spine_label.is_empty() || !own_codomain.is_empty())));
+    let has_x_spine =
+        x_tracks > 0 && (is_joined || (!x_band_repeats_spine && !x_spine_label.is_empty()));
     let has_y_spine = y_tracks > 0 && !y_axis_name.is_empty();
     let x_spine_rows = usize::from(has_x_spine);
     let y_spine_cols = usize::from(has_y_spine);
@@ -2053,7 +2064,6 @@ pub fn Chart(
         place: String,
         nth: &'static str,
         title: String,
-        codomain: Vec<String>,
         y_kind: AxisKind,
         x_kind: Option<AxisKind>,
     }
@@ -2134,8 +2144,14 @@ pub fn Chart(
         titles.push(TableTitle {
             place: format!("grid-row: 1; grid-column: {from} / span {};", kinds.len()),
             nth: "first",
-            title: chart.title.clone(),
-            codomain: chart.folded_codomain_steps(),
+            title: if chart.title.is_empty() {
+                chart
+                    .x
+                    .inferred_name()
+                    .unwrap_or_else(|| chart.display_title())
+            } else {
+                chart.title.clone()
+            },
             y_kind: chart.x.kind(),
             x_kind: None,
         });
@@ -2159,6 +2175,13 @@ pub fn Chart(
                    "data-parent-mark": parent_mark_id,
                    "data-unfolded-child": parent_mark_id.is_some().then_some("true"),
                    "data-compact": compact.then_some("true"),
+                   if let Some(caption) = distinct_title {
+                       div {
+                           class: "w-chart-caption",
+                           title: "{caption}",
+                           "{caption}"
+                       }
+                   }
                    div {
                        class: "w-chart-plot",
                        role: "table",
@@ -2185,7 +2208,6 @@ pub fn Chart(
                                        span { "{x_spine_label}" }
                                    }
                                }
-                               CodomainSteps { steps: own_codomain }
                            }
                        }
                        if has_y_spine {
@@ -2417,7 +2439,7 @@ pub fn Chart(
                                }
                            }
                        }
-                       for TableTitle { place, nth, title, codomain, y_kind: yk, x_kind: xk } in titles {
+                       for TableTitle { place, nth, title, y_kind: yk, x_kind: xk } in titles {
                            div {
                                key: "{place}",
                                class: "w-chart-table-title",
@@ -2425,7 +2447,6 @@ pub fn Chart(
                                "data-beside": (nth == "first").then_some(nth),
                                "data-corner": (nth == "corner").then_some("true"),
                                AxisTitle { title, y_kind: yk, x_kind: xk }
-                               CodomainSteps { steps: codomain }
                            }
                        }
                        for axis in besides {
@@ -3295,10 +3316,16 @@ mod tests {
             real.ticks = scale.ticks("-50", "+150");
         }
         let html = dioxus_ssr::render_element(rsx! { Alone { model } });
+        assert!(
+            html.contains("<div class=\"w-chart-caption\" title=\"Net Delta\">Net Delta</div>"),
+            "{html}"
+        );
         assert!(html.contains("class=\"w-chart-x-spine\""), "{html}");
         assert!(html.contains("class=\"w-chart-y-spine\""), "{html}");
         assert!(
-            html.contains(">Sleeve<") && html.contains(">Net Delta \u{b7} USD<"),
+            html.contains(">Sleeve<")
+                && html.contains(">USD<")
+                && !html.contains("Net Delta \u{b7} USD"),
             "{html}"
         );
         assert!(html.contains("data-edge=\"start\""), "{html}");
@@ -3325,5 +3352,74 @@ mod tests {
             "single band repeating X-axis name should not render a duplicate spine row: {html}"
         );
         assert_eq!(html.matches(">상태<").count(), 1, "{html}");
+        assert!(!html.contains("class=\"w-chart-caption\""), "{html}");
+    }
+
+    #[test]
+    fn cell_local_fold_label_and_semantic_bands_caption_keep_spines_pure() {
+        let nested = ChartModel {
+            id: "nested".to_owned(),
+            title: String::new(),
+            x: Axis::concept(vec![band("Check", "Q4", &[])]).with_name("Check"),
+            y: Axis::concept(vec![band("Gate", "Risk", &[])]).with_name("Gate"),
+            marks: Vec::new(),
+        };
+        let mut textless_fold = mark("m-fold", 0, 0);
+        textless_fold.fold = vec![nested.clone()];
+        let mut paired_fold = mark("m-paired", 1, 0).with_text("+1.42%");
+        paired_fold.fold = vec![nested];
+
+        let named_bands = ChartModel {
+            id: "named".to_owned(),
+            title: "Portfolio Matrix".to_owned(),
+            x: Axis::time(vec![band("Month", "Nov", &[]), band("Month", "Dec", &[])])
+                .with_name("Calendar"),
+            y: Axis::space(vec![band("Node", "alpha", &[])]).with_name("Locus"),
+            marks: vec![textless_fold, paired_fold],
+        };
+        let html = dioxus_ssr::render_element(rsx! {
+            Alone { model: named_bands, unfolded_marks: vec!["m-fold".to_owned()] }
+        });
+
+        assert!(
+            html.contains(
+                "<div class=\"w-chart-caption\" title=\"Portfolio Matrix\">Portfolio Matrix</div>"
+            ),
+            "{html}"
+        );
+        // Caption sits above `.w-chart-plot` and never leaks into `.w-chart-corner` or X-spine.
+        assert!(
+            html.find("class=\"w-chart-caption\"") < html.find("class=\"w-chart-plot\""),
+            "{html}"
+        );
+        assert!(!html.contains("w-chart-codomain"), "{html}");
+        assert!(
+            html.contains("class=\"w-chart-corner\" style=\"grid-row: 1 / 3; grid-column: 1 / 3;\" aria-hidden=\"true\"></div>"),
+            "corner must stay completely empty: {html}"
+        );
+        assert!(
+            html.contains("<span class=\"w-chart-fold-label\" title=\"Gate \u{d7} Check\">Gate \u{d7} Check</span>"),
+            "textless foldable mark must show cell-local nested chart identity: {html}"
+        );
+        assert!(
+            html.contains(
+                "<span class=\"w-chart-fold-label\" data-paired=\"true\" title=\"Gate \u{d7} Check\">Gate \u{d7} Check</span>"
+            ),
+            "texted foldable mark must pair primary text with nested chart identity: {html}"
+        );
+
+        // Plain Y x X product title renders no caption above `.w-chart-plot`.
+        let product_titled = ChartModel {
+            id: "plain".to_owned(),
+            title: "Locus \u{d7} Calendar".to_owned(),
+            x: Axis::time(vec![band("Month", "Dec", &[])]).with_name("Calendar"),
+            y: Axis::space(vec![band("Node", "alpha", &[])]).with_name("Locus"),
+            marks: Vec::new(),
+        };
+        let plain_html = dioxus_ssr::render_element(rsx! { Alone { model: product_titled } });
+        assert!(
+            !plain_html.contains("class=\"w-chart-caption\""),
+            "{plain_html}"
+        );
     }
 }

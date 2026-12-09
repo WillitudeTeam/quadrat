@@ -336,6 +336,14 @@ mod tests {
         assert!(page_html.contains("class=\"w-chart-x-spine\""));
         assert!(page_html.contains("class=\"w-chart-y-spine\""));
         assert!(page_html.contains("data-vertical=\"rotated\""));
+        assert!(page_html.contains(
+            "<div class=\"w-chart-caption\" title=\"Net PnL (30d)\">Net PnL (30d)</div>"
+        ));
+        assert!(page_html.contains(">USD<"));
+        assert!(!page_html.contains("Net PnL (30d) \u{b7} USD"));
+        assert!(page_html.contains("class=\"w-chart-fold-label\""));
+        assert!(page_html.contains(">Gate \u{d7} Check<"));
+        assert!(!page_html.contains("w-chart-codomain"));
         assert!(page_html.contains("class=\"w-chart-zero-line\""));
         assert!(page_html.contains("data-zero=\"true\""));
         assert!(page_html.contains("+$25,400 USD"));

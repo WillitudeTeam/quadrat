@@ -334,6 +334,12 @@ mod tests {
         assert!(page_html.contains("class=\"w-chart-x-spine\""));
         assert!(page_html.contains("class=\"w-chart-y-spine\""));
         assert!(page_html.contains("data-vertical=\"upright\""));
+        assert!(page_html.contains(
+            "<div class=\"w-chart-caption\" title=\"월간 현금흐름 (Monthly Cashflow)\">월간 현금흐름 (Monthly Cashflow)</div>"
+        ));
+        assert!(page_html.contains(">KRW<"));
+        assert!(!page_html.contains("월간 현금흐름 (Monthly Cashflow) \u{b7} KRW"));
+        assert!(!page_html.contains("w-chart-codomain"));
         assert!(page_html.contains("class=\"w-chart-zero-line\""));
         assert!(page_html.contains("data-zero=\"true\""));
         assert!(page_html.contains("강남 아파트 101호"));
