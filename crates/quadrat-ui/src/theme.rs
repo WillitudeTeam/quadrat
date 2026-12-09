@@ -387,6 +387,30 @@ macro_rules! print_css {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  .w-zoom-popover {
+    position: static;
+    inset: auto;
+    left: auto;
+    top: auto;
+    margin-top: 12px;
+    width: auto;
+    max-width: 100%;
+    z-index: auto;
+  }
+
+  :root .w-chart[data-unfolded-child="true"],
+  [data-theme] .w-chart[data-unfolded-child="true"] {
+    background: var(--w-hud-reticle-bg);
+    background-color: var(--w-surface-1);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .w-zoom-overlay {
+    display: none;
+  }
 }
 "#
         )

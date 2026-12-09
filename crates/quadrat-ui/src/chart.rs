@@ -124,27 +124,37 @@ pub const CHART_CSS: &str = r#"
   border: 1px solid var(--w-border);
 }
 
-/* Simultaneous zoomed child windows unfolded from a parent cell mark (`+id`).
-   Top margin reserves clean air for the blue optical zoom-projection rays. */
-.w-zoom-row {
-  position: relative;
+/* Floating translucent frosted-glass popover unfolded from a parent cell mark (`+id`).
+   Absolutely positioned within `.w-space` so parent 2-axis grid rows and columns stay 100%
+   stationary while background gridlines remain faintly legible through the blurred glass. */
+.w-zoom-popover {
+  position: absolute;
+  left: 14px;
+  top: calc(100% + 14px);
+  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  margin-top: 22px;
+  width: max-content;
+  max-width: min(1040px, calc(100vw - 32px));
   min-width: 0;
 }
 
-.w-zoom-row[data-multi="true"] {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px;
+.w-zoom-popover[hidden] {
+  display: none;
+}
+
+.w-zoom-popover[data-multi="true"] {
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: stretch;
 }
 
-/* Recursive `.w-space` HUD corner-reticle frame on every unfolded target chart so a codomain
-   sub-chart nested inside a cell is visually self-similar to a root space across every theme. */
+/* Floating frosted-glass card reusing `.w-space` 6px L-shaped HUD corner reticles
+   (`var(--w-hud-reticle-bg)`) while overriding only `background-color` to a translucent tint
+   tuned for thin 1px hairlines and tabular figures so parent grid context visibly shows
+   through the frosted lens while foreground text stays crisp. */
 .w-chart[data-unfolded-child="true"] {
   position: relative;
   width: fit-content;
@@ -153,31 +163,62 @@ pub const CHART_CSS: &str = r#"
   padding: 10px 12px 12px;
   border-radius: var(--w-r-none);
   background: var(--w-hud-reticle-bg);
+  background-color: color-mix(in srgb, var(--w-surface-1) 52%, transparent);
   background-origin: border-box;
-  border: 1px solid var(--w-border);
+  backdrop-filter: blur(5px) saturate(140%);
+  -webkit-backdrop-filter: blur(5px) saturate(140%);
+  border: 1px solid var(--w-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 32px rgba(0, 0, 0, 0.34);
+}
+
+[data-theme="light"] .w-chart[data-unfolded-child="true"] {
+  background-color: color-mix(in srgb, var(--w-surface-1) 52%, transparent);
+  backdrop-filter: blur(4px) saturate(135%);
+  -webkit-backdrop-filter: blur(4px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .w-chart[data-unfolded-child="true"] {
+    background-color: color-mix(in srgb, var(--w-surface-1) 52%, transparent);
+    backdrop-filter: blur(4px) saturate(135%);
+    -webkit-backdrop-filter: blur(4px) saturate(135%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.72),
+      0 10px 28px rgba(0, 0, 0, 0.14);
+  }
 }
 
 .w-chart[data-unfolded-child="true"][data-compact="true"] {
-  width: 100%;
+  width: auto;
   padding: 8px 10px 10px;
 }
 
-/* Unfolded multiline prose and monospace code/structured text blocks inside .w-zoom-row.
-   Inherits .w-chart[data-unfolded-child="true"] recursive corner reticles and ZOOM_LINES_JS rays. */
+/* Unfolded multiline prose and monospace code/structured text blocks inside .w-zoom-popover.
+   Inherits .w-chart[data-unfolded-child="true"] frosted glass, corner reticles, and zoom rays. */
 .w-text-block {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 240px;
-  max-width: min(68ch, 100%);
+  max-width: min(56ch, calc(100vw - 48px));
 }
 
 .w-text-block[data-text-kind="code"] {
-  max-width: min(78ch, 100%);
+  max-width: min(68ch, calc(100vw - 48px));
 }
 
-.w-zoom-row[data-multi="true"] > .w-text-block {
-  max-width: 100%;
+.w-zoom-popover[data-multi="true"] > .w-text-block {
+  flex: 1 1 320px;
+  max-width: min(52ch, calc(100vw - 48px));
+}
+
+.w-zoom-popover[data-multi="true"] > .w-text-block[data-text-kind="code"] {
+  max-width: min(62ch, calc(100vw - 48px));
 }
 
 .w-text-block-head {
@@ -241,7 +282,7 @@ pub const CHART_CSS: &str = r#"
 .w-text-code {
   margin: 0;
   padding: 9px 11px;
-  background: var(--w-bg);
+  background: color-mix(in srgb, var(--w-text-primary) 4%, transparent);
   border: 1px solid var(--w-border-subtle);
   font-family: var(--w-font-mono);
   font-size: 11px;
@@ -265,9 +306,54 @@ pub const CHART_CSS: &str = r#"
   max-width: 104px;
 }
 
+/* Unfolded cells display a single 1px source reticle; when ZOOM_LINES_JS renders the exact
+   0.5px-aligned SVG reticle, CSS defers to it so two concentric boxes never stack. */
 .w-chart-at[data-unfolded="true"] .w-chart-mark {
-  outline: 1.5px solid var(--w-accent-border);
+  outline: 1px solid var(--w-accent-border);
   outline-offset: 2px;
+}
+
+.w-chart-at[data-unfolded="true"] .w-chart-badge .w-chart-mark {
+  outline: none;
+}
+
+.w-chart-at[data-unfolded="true"] .w-chart-badge {
+  border-color: var(--w-accent-border);
+}
+
+.w-chart-at[data-on="amount"][data-unfolded="true"] .w-chart-mark {
+  outline-offset: 0;
+}
+
+.w-space[data-zoom-active="true"] .w-chart-at[data-unfolded="true"] .w-chart-mark {
+  outline: none;
+}
+
+@media print {
+  .w-zoom-popover {
+    position: static;
+    inset: auto;
+    left: auto;
+    top: auto;
+    margin-top: 12px;
+    width: auto;
+    max-width: 100%;
+    z-index: auto;
+  }
+
+  :root .w-chart[data-unfolded-child="true"],
+  [data-theme] .w-chart[data-unfolded-child="true"] {
+    background: var(--w-hud-reticle-bg);
+    background-color: var(--w-surface-1);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: var(--w-border);
+    box-shadow: none;
+  }
+
+  .w-text-code {
+    background: var(--w-bg);
+  }
 }
 
 .w-space[data-kept-whole="true"],
@@ -1090,61 +1176,6 @@ pub const CHART_CSS: &str = r#"
   outline-offset: -5px;
 }
 
-/* A mark with a chart of names folded under it is that chart made small: one pixel for each of
-   the chart's marks, at the mark's place, filled or open as the mark is. */
-.w-chart-mark[data-shape="chart"] {
-  --w-chart-pixel: 3px;
-  display: inline-grid;
-  width: auto;
-  max-width: none;
-  height: auto;
-  padding: 2px;
-  border: 1px solid var(--w-mark);
-}
-
-.w-chart-pixel {
-  --w-pixel: var(--w-neutral-dot);
-  box-sizing: border-box;
-  display: block;
-}
-
-.w-chart-pixel[data-tone="accent"] {
-  --w-pixel: var(--w-series);
-}
-
-.w-chart-pixel[data-tone="dim"] {
-  --w-pixel: var(--w-text-dim);
-}
-
-.w-chart-pixel[data-tone="pass"] {
-  --w-pixel: var(--w-pass-dot);
-}
-
-.w-chart-pixel[data-tone="warn"] {
-  --w-pixel: var(--w-warn-dot);
-}
-
-.w-chart-pixel[data-tone="fail"] {
-  --w-pixel: var(--w-fail-dot);
-}
-
-.w-chart-pixel[data-shape="filled"],
-.w-chart-pixel[data-shape="ring"] {
-  background: var(--w-pixel);
-}
-
-.w-chart-pixel[data-shape="hollow"] {
-  border: 1px solid var(--w-pixel);
-}
-
-/* An open mark that is not the accent's is the quietest thing on the chart, and at this size a
-   field of outlines would run together: it is one dot in the middle of its place. */
-.w-chart-pixel[data-shape="hollow"]:not([data-tone="accent"]) {
-  border-color: transparent;
-  background: var(--w-pixel);
-  background-clip: padding-box;
-}
-
 /* On an amount a mark is as long as its stretch. On the other axis it stands in a band, and a
    band is a region with no place inside it: the mark is the whole of the band there, and a tick
    is a line across the whole of it. */
@@ -1394,15 +1425,16 @@ pub const CHART_CSS: &str = r#"
   color: var(--w-fail-text);
 }
 
-/* The cell of a point the desk is fixed at or unfolded from is marked. */
+/* The cell of a point the desk is fixed at or unfolded from is marked with a quiet wash rather
+   than an inset box-shadow that would double against gridlines or the 1px source reticle. */
 .w-chart-cell:has(> .w-chart-at[data-open="true"]),
 .w-chart-cell:has(> .w-chart-at[data-unfolded="true"]) {
-  box-shadow: inset 0 0 0 1px var(--w-border-strong);
+  background: color-mix(in srgb, var(--w-accent-wash) 34%, transparent);
 }
 
 /* The point the desk is fixed at is marked for as long as it is. Unfolded points highlight
-   their small mark square directly so the optical zoom rays leave cleanly from the square. */
-.w-chart-at[data-open="true"] > .w-chart-press {
+   their mark aperture with a single 1px reticle so no outer button outline stacks over it. */
+.w-chart-at[data-open="true"]:not([data-unfolded="true"]) > .w-chart-press {
   outline: 1px solid var(--w-accent-border);
   outline-offset: 3px;
 }
@@ -1461,31 +1493,6 @@ fn SaidList(said: Vec<Said>) -> Element {
     }
 }
 
-/// A chart of names made small: its grid, and a pixel for each of its marks at the mark's
-/// place, filled or open as the mark is.
-fn small_of(chart: &ChartModel) -> (String, Vec<(String, &'static str, &'static str)>) {
-    let grid = format!(
-        "grid-template-columns: repeat({}, var(--w-chart-pixel)); grid-template-rows: repeat({}, var(--w-chart-pixel));",
-        chart.x.bands().len(),
-        chart.y.bands().len()
-    );
-    let pixels = chart
-        .marks
-        .iter()
-        .filter_map(|pixel| {
-            let (Place::Band(x), Place::Band(y)) = (pixel.x, pixel.y) else {
-                return None;
-            };
-            Some((
-                format!("grid-column: {}; grid-row: {};", x + 1, y + 1),
-                pixel.shape.as_slug(),
-                pixel.tone.as_slug(),
-            ))
-        })
-        .collect();
-    (grid, pixels)
-}
-
 /// One name on an axis: pressed, the desk fixes at it (`aria-pressed`).
 #[component]
 fn BandName(
@@ -1541,7 +1548,7 @@ fn BandName(
 }
 
 /// An unfolded multiline prose or monospace code/structured text block rendered inside
-/// `.w-zoom-row`, wearing the same recursive L-shaped corner reticles and optical zoom rays
+/// `.w-zoom-popover`, wearing the same recursive L-shaped corner reticles and optical zoom rays
 /// as unfolded child charts (`data-unfolded-child="true"`).
 #[component]
 fn TextBlockCard(
@@ -1740,22 +1747,7 @@ fn MarkAt(
     let changed = use_changed(&stands);
     let is_texted = mark.text.is_some();
     let has_unfoldable = !mark.fold.is_empty() || !mark.blocks.is_empty();
-    let small = (on == "band")
-        .then(|| {
-            mark.fold
-                .iter()
-                .find(|chart| is_of_names(chart))
-                .map(small_of)
-        })
-        .flatten();
-    let is_small = small.is_some();
-    let (small_grid, pixels) =
-        small.map_or((None, Vec::new()), |(grid, pixels)| (Some(grid), pixels));
-    let shape = if is_small {
-        "chart"
-    } else {
-        mark.shape.as_slug()
-    };
+    let shape = mark.shape.as_slug();
     let mut says = mark
         .card
         .iter()
@@ -1803,7 +1795,7 @@ fn MarkAt(
     let has_peek = peek.is_some();
     let interactive_peek = try_consume_context::<InteractivePeek>().is_some_and(|p| p.0);
     let interactive_leaf = has_peek && interactive_peek;
-    let output = if is_small { Output::State } else { mark.output };
+    let output = mark.output;
     let tone_slug = mark.tone.as_slug();
     let output_slug = output.as_slug();
     let body = match output {
@@ -1860,21 +1852,12 @@ fn MarkAt(
         Output::State | Output::Meter => rsx! {
             span {
                 class: "w-chart-mark",
-                style: small_grid,
                 "data-output": output_slug,
                 "data-shape": shape,
                 "data-tone": tone_slug,
                 "data-changed": changed,
                 "data-needs-attention": mark.needs_attention.then_some("true"),
                 "aria-hidden": "true",
-                for (place, shape, tone) in pixels {
-                    i {
-                        class: "w-chart-pixel",
-                        style: "{place}",
-                        "data-shape": shape,
-                        "data-tone": tone,
-                    }
-                }
             }
             if let Some(text) = mark.text {
                 span {
@@ -1941,11 +1924,6 @@ fn MarkAt(
             }
         }
     }
-}
-
-/// A chart with names on both axes: one that can be drawn small, a pixel for a mark.
-fn is_of_names(chart: &ChartModel) -> bool {
-    !chart.x.bands().is_empty() && !chart.y.bands().is_empty()
 }
 
 /// One name that bands stand under: the step out it is at, counted from the outermost, the
@@ -3221,17 +3199,14 @@ pub fn Spaces(
         .partition(|space| kept_whole(&space.id));
     let to_drawn = |space: SpaceView| {
         let charts = drawn_together(space.charts);
-        let has_blocks = charts.iter().any(|(c, beside)| {
-            unfolded_blocks
-                .iter()
-                .any(|ub| ub.chart_id == c.id || beside.iter().any(|b| ub.chart_id == b.id))
-        });
+        let root_charts = charts
+            .iter()
+            .filter(|(c, _)| head_of(&c.id).is_none())
+            .count();
         DrawnSpace {
             id: space.id,
             nothing_of: space.nothing_of,
-            is_wide: has_blocks
-                || charts.len() > 1
-                || charts.iter().any(|(_, beside)| !beside.is_empty()),
+            is_wide: root_charts > 1 || charts.iter().any(|(_, beside)| !beside.is_empty()),
             charts,
         }
     };
@@ -3318,7 +3293,13 @@ pub fn Spaces(
         div {
             class: "w-spaces",
             "data-under-way": under_way,
+            "data-live": cfg!(target_arch = "wasm32").then_some("true"),
             "aria-busy": under_way,
+            onkeydown: move |evt: KeyboardEvent| {
+                if evt.key() == Key::Escape && !opened.read().is_empty() {
+                    opened.write().clear();
+                }
+            },
             if let Some(title) = title {
                 h1 { class: "w-universe-title", "{title}" }
             }
@@ -3333,7 +3314,9 @@ pub fn Spaces(
                         if let Some(pid) = parent_id {
                             div {
                                 key: "zoom-{group_idx}-{pid}",
-                                class: "w-zoom-row",
+                                class: "w-zoom-popover",
+                                role: "region",
+                                "aria-label": "Unfolded detail",
                                 "data-parent-mark": "{pid}",
                                 "data-multi": is_multi.then_some("true"),
                                 for (chart, beside) in items {
@@ -3422,7 +3405,9 @@ pub fn Spaces(
                         if let Some(pid) = parent_id {
                             div {
                                 key: "zoom-{group_idx}-{pid}",
-                                class: "w-zoom-row",
+                                class: "w-zoom-popover",
+                                role: "region",
+                                "aria-label": "Unfolded detail",
                                 "data-parent-mark": "{pid}",
                                 "data-multi": is_multi.then_some("true"),
                                 for (chart, beside) in items {
@@ -3789,11 +3774,15 @@ mod tests {
                 open: vec!["+m-probe".to_owned()],
             }
         });
-        assert!(html.contains("class=\"w-zoom-row\""), "{html}");
+        assert!(html.contains("class=\"w-zoom-popover\""), "{html}");
         assert!(html.contains("data-parent-mark=\"m-probe\""), "{html}");
         assert!(html.contains("data-multi=\"true\""), "{html}");
         assert_eq!(html.matches("data-unfolded-child=\"true\"").count(), 3);
         assert_eq!(html.matches("data-compact=\"true\"").count(), 3);
+        assert!(
+            !html.contains("data-wide=\"true\""),
+            "unfolding floating popovers must keep parent space layout stationary: {html}"
+        );
     }
 
     #[test]
@@ -4138,14 +4127,56 @@ mod tests {
             .unwrap_or_default();
         assert!(
             unfolded_css.contains("background: var(--w-hud-reticle-bg);")
+                && unfolded_css.contains(
+                    "background-color: color-mix(in srgb, var(--w-surface-1) 52%, transparent);"
+                )
                 && unfolded_css.contains("background-origin: border-box;")
-                && unfolded_css.contains("border: 1px solid var(--w-border);"),
-            "unfolded child charts must reuse the recursive .w-space corner reticle frame: {unfolded_css}"
+                && unfolded_css.contains("backdrop-filter: blur(5px) saturate(140%);")
+                && unfolded_css.contains("border: 1px solid var(--w-border-strong);"),
+            "unfolded child charts must render frosted glass with recursive corner reticles: {unfolded_css}"
+        );
+        assert!(
+            !CHART_CSS.contains("w-chart-pixel") && !CHART_CSS.contains("data-shape=\"chart\""),
+            "pixel minimap styles must be completely removed from CHART_CSS"
         );
     }
 
     #[test]
-    fn unfolded_prose_and_code_blocks_render_in_zoom_row_with_reticles() {
+    fn foldable_cell_uses_canonical_output_without_pixel_minimap() {
+        let child = chart(
+            "Gate \u{d7} Check",
+            vec![band("Check", "q4", &[])],
+            vec![band("Gate", "g1", &[]), band("Gate", "g2", &[])],
+            vec![mark("c1", 0, 0), mark("c2", 0, 1)],
+        );
+        let parent = ChartModel {
+            id: "root".to_owned(),
+            title: "Node \u{d7} Month".to_owned(),
+            x: Axis::concept(vec![band("Month", "Dec", &[])]),
+            y: Axis::concept(vec![band("Node", "n1", &[])]),
+            marks: vec![
+                mark("m-fold", 0, 0)
+                    .with_output(Output::State)
+                    .with_shape(Shape::Filled)
+                    .with_tone(quadrat_core::Tone::Warn)
+                    .with_text("+1.42%")
+                    .with_fold(vec![child]),
+            ],
+        };
+        let html = dioxus_ssr::render_element(rsx! { Alone { model: parent } });
+        assert!(
+            !html.contains("data-shape=\"chart\"") && !html.contains("w-chart-pixel"),
+            "foldable cells must not render miniature pixel grids: {html}"
+        );
+        assert!(html.contains("data-output=\"state\""), "{html}");
+        assert!(html.contains("data-shape=\"filled\""), "{html}");
+        assert!(html.contains("data-tone=\"warn\""), "{html}");
+        assert!(html.contains("+1.42%"), "{html}");
+        assert!(html.contains("class=\"w-chart-fold-label\""), "{html}");
+    }
+
+    #[test]
+    fn unfolded_prose_and_code_blocks_render_in_floating_popover_with_reticles() {
         let model = ChartModel {
             id: "audit".to_owned(),
             title: "Item \u{d7} Phase".to_owned(),
@@ -4179,7 +4210,7 @@ mod tests {
             }
         });
 
-        assert!(html.contains("class=\"w-zoom-row\""), "{html}");
+        assert!(html.contains("class=\"w-zoom-popover\""), "{html}");
         assert!(html.contains("data-parent-mark=\"m-doc\""), "{html}");
         assert!(html.contains("data-multi=\"true\""), "{html}");
         assert!(html.contains("class=\"w-chart w-text-block\""), "{html}");
@@ -4194,8 +4225,10 @@ mod tests {
             "{html}"
         );
         assert!(
-            CHART_CSS.contains("background: var(--w-hud-reticle-bg);"),
-            "unfolded child charts and text blocks must share the recursive corner reticle"
+            CHART_CSS.contains("@media print")
+                && CHART_CSS.contains("backdrop-filter: none;")
+                && CHART_CSS.contains("position: static;"),
+            "print stylesheet must fall back to static non-blurred popover flow"
         );
     }
 

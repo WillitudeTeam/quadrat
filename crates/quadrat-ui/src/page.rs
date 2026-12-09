@@ -25,10 +25,14 @@ pub const PAGE_CSS: &str = r#"
 "#;
 
 /// Styles for the SVG optical zoom-projection rays that link an unfolded small mark to the
-/// expanded chart window(s) opened beneath it.
+/// floating frosted-glass chart/block popover(s) opened near it.
 pub const ZOOM_LINES_CSS: &str = r#"
 .w-space {
   position: relative;
+}
+
+.w-space[data-zoom-active="true"] {
+  z-index: 20;
 }
 
 .w-zoom-overlay {
@@ -36,19 +40,20 @@ pub const ZOOM_LINES_CSS: &str = r#"
   top: 0;
   left: 0;
   pointer-events: none;
-  z-index: 4;
+  z-index: 25;
   overflow: visible;
 }
 
 .w-zoom-beam {
   fill: var(--w-accent-border);
-  fill-opacity: 0.065;
+  fill-opacity: 0.08;
   stroke: none;
 }
 
 .w-zoom-ray {
   stroke: var(--w-accent-border);
-  stroke-width: 1.25;
+  stroke-width: 1;
+  stroke-linecap: round;
   stroke-opacity: 0.85;
   fill: none;
   vector-effect: non-scaling-stroke;
@@ -66,13 +71,21 @@ pub const ZOOM_LINES_CSS: &str = r#"
 .w-zoom-src {
   fill: none;
   stroke: var(--w-accent-border);
-  stroke-width: 1.5;
-  stroke-opacity: 0.95;
+  stroke-width: 1;
+  stroke-opacity: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+@media print {
+  .w-zoom-overlay {
+    display: none;
+  }
 }
 "#;
 
-/// Client script that draws the optical zoom-projection connectors between each unfolded
-/// parent mark and its child chart box(es) inside every `.w-space`. Safe to include in `<head>`.
+/// Client script that positions floating frosted-glass unfold popovers and draws optical
+/// zoom-projection connectors between each unfolded source mark and its floating card(s)
+/// inside every `.w-space`. Safe to include in `<head>`.
 pub const ZOOM_LINES_JS: &str = r#"
 (() => {
   if (window.__quadratZoomLinesInstalled) return;
@@ -88,6 +101,8 @@ pub const ZOOM_LINES_JS: &str = r#"
     return Boolean(node.closest && node.closest('svg.w-zoom-overlay'));
   };
 
+  const escAttr = (val) => val.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+
   const drawZoomLines = () => {
     if (zoomRaf) {
       cancelAnimationFrame(zoomRaf);
@@ -98,31 +113,24 @@ pub const ZOOM_LINES_JS: &str = r#"
       zoomTimer = 0;
     }
     const svgNs = 'http://www.w3.org/2000/svg';
-    const escAttr = (val) => val.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const spaces = document.querySelectorAll('.w-space');
+    const vw = document.documentElement.clientWidth || window.innerWidth || 1280;
+    const vh = document.documentElement.clientHeight || window.innerHeight || 800;
+
     for (const space of spaces) {
       let overlay = space.querySelector(':scope > svg.w-zoom-overlay');
-      const rows = Array.from(space.querySelectorAll(':scope > .w-zoom-row[data-parent-mark]'));
-      if (!rows.length) {
+      const popovers = Array.from(
+        space.querySelectorAll(':scope > .w-zoom-popover[data-parent-mark]')
+      ).filter((el) => !el.hidden);
+      if (!popovers.length) {
         if (overlay) overlay.remove();
+        space.removeAttribute('data-zoom-active');
         continue;
       }
-      if (!overlay) {
-        overlay = document.createElementNS(svgNs, 'svg');
-        overlay.setAttribute('class', 'w-zoom-overlay');
-        overlay.setAttribute('aria-hidden', 'true');
-        space.appendChild(overlay);
-      }
-      const w = Math.max(space.scrollWidth, space.clientWidth);
-      const h = Math.max(space.scrollHeight, space.clientHeight);
-      overlay.setAttribute('width', String(w));
-      overlay.setAttribute('height', String(h));
-      overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
-      overlay.textContent = '';
 
       const sRect = space.getBoundingClientRect();
-      const ox = sRect.left - space.scrollLeft;
-      const oy = sRect.top - space.scrollTop;
+      const ox = sRect.left + (space.clientLeft || 0) - (space.scrollLeft || 0);
+      const oy = sRect.top + (space.clientTop || 0) - (space.scrollTop || 0);
       const boxOf = (el) => {
         const r = el.getBoundingClientRect();
         return {
@@ -135,37 +143,111 @@ pub const ZOOM_LINES_JS: &str = r#"
         };
       };
 
+      const positioned = [];
+      let maxRight = Math.max(space.scrollWidth, space.clientWidth);
+      let maxBottom = Math.max(space.scrollHeight, space.clientHeight);
+
+      for (const popover of popovers) {
+        const pid = popover.getAttribute('data-parent-mark');
+        if (!pid) continue;
+        const safePid = escAttr(pid);
+        const holder = space.querySelector(`[data-press="${safePid}"], [data-opens="${safePid}"]`);
+        if (!holder) continue;
+        const atWrap = holder.closest('.w-chart-at');
+        const badgeEl = atWrap && atWrap.querySelector('.w-chart-badge');
+        const markEl =
+          (atWrap && atWrap.querySelector('.w-chart-mark')) ||
+          holder.querySelector('.w-chart-mark');
+        const textEl = atWrap && atWrap.querySelector('.w-chart-text');
+        const srcEl = badgeEl || markEl || textEl || holder;
+        const src = boxOf(srcEl);
+        if (src.w <= 0 || src.h <= 0) continue;
+
+        const cellEl = (holder.closest && holder.closest('.w-chart-cell')) || atWrap || holder;
+        const cell = boxOf(cellEl);
+        const popW = popover.offsetWidth || 320;
+        const popH = popover.offsetHeight || 160;
+
+        const belowTop = Math.round(Math.max(src.b + 20, cell.b + 16));
+        const aboveTop = Math.round(Math.min(src.t - 20, cell.t - 16) - popH);
+        const vpBelow = vh - (oy + belowTop + popH);
+        const vpAbove = oy + aboveTop;
+        const placement = vpBelow < 12 && vpAbove >= 12 ? 'above' : 'below';
+        const popTop = placement === 'above' ? aboveTop : belowTop;
+
+        const srcCx = src.l + src.w / 2;
+        let popLeft = Math.round(srcCx - popW / 2);
+        const padX = 12;
+        const spaceW = space.clientWidth || sRect.width;
+        if (popW <= spaceW - padX * 2) {
+          popLeft = Math.max(padX, Math.min(popLeft, spaceW - popW - padX));
+        } else {
+          const minVpLeft = Math.round(padX - ox);
+          const maxVpLeft = Math.round(vw - padX - popW - ox);
+          if (maxVpLeft >= minVpLeft) {
+            popLeft = Math.max(minVpLeft, Math.min(popLeft, maxVpLeft));
+          } else {
+            popLeft = minVpLeft;
+          }
+        }
+
+        popover.setAttribute('data-placement', placement);
+        popover.style.left = `${popLeft}px`;
+        popover.style.top = `${popTop}px`;
+
+        const pBox = boxOf(popover);
+        if (pBox.r + 8 > maxRight) maxRight = Math.ceil(pBox.r + 8);
+        if (pBox.b + 8 > maxBottom) maxBottom = Math.ceil(pBox.b + 8);
+
+        const pad = badgeEl || (atWrap && atWrap.getAttribute('data-on') === 'amount') ? 0 : 2;
+        positioned.push({ popover, src, pad, placement });
+      }
+
+      if (!positioned.length) {
+        if (overlay) overlay.remove();
+        space.removeAttribute('data-zoom-active');
+        continue;
+      }
+
+      if (!overlay) {
+        overlay = document.createElementNS(svgNs, 'svg');
+        overlay.setAttribute('class', 'w-zoom-overlay');
+        overlay.setAttribute('aria-hidden', 'true');
+        space.appendChild(overlay);
+      }
+      overlay.setAttribute('width', String(maxRight));
+      overlay.setAttribute('height', String(maxBottom));
+      overlay.setAttribute('viewBox', `0 0 ${maxRight} ${maxBottom}`);
+      overlay.textContent = '';
+
       const addEl = (tag, attrs) => {
         const node = document.createElementNS(svgNs, tag);
         for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
         overlay.appendChild(node);
       };
 
-      for (const row of rows) {
-        const pid = row.getAttribute('data-parent-mark');
-        if (!pid) continue;
-        const safePid = escAttr(pid);
-        const holder = space.querySelector(`[data-press="${safePid}"], [data-opens="${safePid}"]`);
-        if (!holder) continue;
-        const atWrap = holder.closest('.w-chart-at');
-        const srcEl = (atWrap && atWrap.querySelector('.w-chart-mark'))
-          || holder.querySelector('.w-chart-mark')
-          || holder;
-        const src = boxOf(srcEl);
-        if (src.w <= 0 || src.h <= 0) continue;
-
+      let drewAny = false;
+      for (const { popover, src, pad, placement } of positioned) {
         const children = Array.from(
-          row.querySelectorAll(':scope > .w-chart[data-unfolded-child="true"]')
+          popover.querySelectorAll(':scope > .w-chart[data-unfolded-child="true"]')
         );
         if (!children.length) continue;
 
+        const sx1 = Math.round(src.l - pad) + 0.5;
+        const sy1 = Math.round(src.t - pad) + 0.5;
+        const sx2 = Math.round(src.r + pad) - 0.5;
+        const sy2 = Math.round(src.b + pad) - 0.5;
+        const sw = Math.max(1, sx2 - sx1);
+        const sh = Math.max(1, sy2 - sy1);
+
         addEl('rect', {
-          x: (src.l - 1.5).toFixed(1),
-          y: (src.t - 1.5).toFixed(1),
-          width: (src.w + 3).toFixed(1),
-          height: (src.h + 3).toFixed(1),
+          x: sx1.toFixed(1),
+          y: sy1.toFixed(1),
+          width: sw.toFixed(1),
+          height: sh.toFixed(1),
           class: 'w-zoom-src',
         });
+        drewAny = true;
 
         const visualRows = [];
         for (const child of children) {
@@ -180,38 +262,48 @@ pub const ZOOM_LINES_JS: &str = r#"
         }
         if (!visualRows.length) continue;
 
-        const firstRow = visualRows[0];
-        const count = firstRow.length;
-        const sy = src.b + 1.5;
+        const anchorRow = placement === 'above' ? visualRows[visualRows.length - 1] : visualRows[0];
+        const count = anchorRow.length;
+        const sy = placement === 'above' ? sy1 : sy2;
         for (let i = 0; i < count; i++) {
-          const dst = firstRow[i];
-          const ax1 = src.l - 1 + ((src.w + 2) * i) / count;
-          const ax2 = src.l - 1 + ((src.w + 2) * (i + 1)) / count;
-          const pts = `${ax1.toFixed(1)},${sy.toFixed(1)} ${ax2.toFixed(1)},${sy.toFixed(1)} ${dst.r.toFixed(1)},${dst.t.toFixed(1)} ${dst.l.toFixed(1)},${dst.t.toFixed(1)}`;
+          const dst = anchorRow[i];
+          const ax1 = sx1 + (sw * i) / count;
+          const ax2 = sx1 + (sw * (i + 1)) / count;
+          const dx1 = Math.round(dst.l) + 0.5;
+          const dx2 = Math.round(dst.r) - 0.5;
+          const dy = placement === 'above' ? Math.round(dst.b) - 0.5 : Math.round(dst.t) + 0.5;
+          const pts = `${ax1.toFixed(1)},${sy.toFixed(1)} ${ax2.toFixed(1)},${sy.toFixed(1)} ${dx2.toFixed(1)},${dy.toFixed(1)} ${dx1.toFixed(1)},${dy.toFixed(1)}`;
           addEl('polygon', { points: pts, class: 'w-zoom-beam' });
           addEl('line', {
             x1: ax1.toFixed(1),
             y1: sy.toFixed(1),
-            x2: dst.l.toFixed(1),
-            y2: dst.t.toFixed(1),
+            x2: dx1.toFixed(1),
+            y2: dy.toFixed(1),
             class: 'w-zoom-ray',
           });
           addEl('line', {
             x1: ax2.toFixed(1),
             y1: sy.toFixed(1),
-            x2: dst.r.toFixed(1),
-            y2: dst.t.toFixed(1),
+            x2: dx2.toFixed(1),
+            y2: dy.toFixed(1),
             class: 'w-zoom-ray',
           });
         }
 
-        for (let rIdx = 1; rIdx < visualRows.length; rIdx++) {
-          const gutterX = Math.max(4, firstRow[0].l - 6);
-          for (const dst of visualRows[rIdx]) {
-            const pathD = `M ${(src.l - 1).toFixed(1)} ${sy.toFixed(1)} L ${gutterX.toFixed(1)} ${sy.toFixed(1)} L ${gutterX.toFixed(1)} ${(dst.t + 6).toFixed(1)} L ${dst.l.toFixed(1)} ${(dst.t + 6).toFixed(1)}`;
+        const extraRows = placement === 'above' ? visualRows.slice(0, -1) : visualRows.slice(1);
+        for (const rowBoxes of extraRows) {
+          const gutterX = Math.max(4, anchorRow[0].l - 6);
+          for (const dst of rowBoxes) {
+            const pathD = `M ${sx1.toFixed(1)} ${sy.toFixed(1)} L ${gutterX.toFixed(1)} ${sy.toFixed(1)} L ${gutterX.toFixed(1)} ${(dst.t + 6).toFixed(1)} L ${(Math.round(dst.l) + 0.5).toFixed(1)} ${(dst.t + 6).toFixed(1)}`;
             addEl('path', { d: pathD, class: 'w-zoom-ray-soft' });
           }
         }
+      }
+
+      if (drewAny) {
+        space.setAttribute('data-zoom-active', 'true');
+      } else {
+        space.removeAttribute('data-zoom-active');
       }
     }
     if (mo) mo.takeRecords();
@@ -225,6 +317,38 @@ pub const ZOOM_LINES_JS: &str = r#"
       zoomTimer = setTimeout(drawZoomLines, 16);
     }
   };
+
+  const setStaticPopoverOpen = (space, pid, isOpen) => {
+    const safePid = escAttr(pid);
+    const popover = space.querySelector(`:scope > .w-zoom-popover[data-parent-mark="${safePid}"]`);
+    if (!popover) return false;
+    popover.hidden = !isOpen;
+    const btn = space.querySelector(`[data-opens="${safePid}"]`);
+    if (btn) {
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      const atWrap = btn.closest('.w-chart-at');
+      if (atWrap) {
+        if (isOpen) atWrap.setAttribute('data-unfolded', 'true');
+        else atWrap.removeAttribute('data-unfolded');
+      }
+    }
+    return true;
+  };
+
+  const closeAllStaticPopovers = () => {
+    const visible = document.querySelectorAll('.w-zoom-popover[data-parent-mark]:not([hidden])');
+    if (!visible.length) return false;
+    for (const pop of visible) {
+      const space = pop.closest('.w-space');
+      const pid = pop.getAttribute('data-parent-mark');
+      if (space && pid) setStaticPopoverOpen(space, pid, false);
+    }
+    drawZoomLines();
+    return true;
+  };
+
+  const isExternallyManaged = () =>
+    Boolean(window.__quadratMcpBridge || document.querySelector('.w-spaces[data-live="true"]'));
 
   window.__quadratDrawZoomLines = drawZoomLines;
   window.__quadratScheduleZoomLines = scheduleZoomLines;
@@ -248,13 +372,44 @@ pub const ZOOM_LINES_JS: &str = r#"
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-open', 'data-parent-mark', 'class', 'hidden'],
+      attributeFilter: ['data-open', 'data-parent-mark', 'data-unfolded', 'class', 'hidden'],
     });
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(scheduleZoomLines).observe(document.body);
     }
     window.addEventListener('resize', scheduleZoomLines);
     document.addEventListener('scroll', scheduleZoomLines, true);
+
+    document.addEventListener('click', (event) => {
+      if (isExternallyManaged()) return;
+      const target = event.target;
+      if (!target || !target.closest) return;
+      const opener = target.closest('[data-opens]');
+      if (opener) {
+        const space = opener.closest('.w-space');
+        const pid = opener.getAttribute('data-opens');
+        if (space && pid) {
+          const safePid = escAttr(pid);
+          const pop = space.querySelector(`:scope > .w-zoom-popover[data-parent-mark="${safePid}"]`);
+          if (pop) {
+            setStaticPopoverOpen(space, pid, pop.hidden);
+            drawZoomLines();
+          }
+        }
+        return;
+      }
+      if (!target.closest('.w-zoom-popover')) {
+        closeAllStaticPopovers();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (isExternallyManaged()) return;
+      if (event.key === 'Escape') {
+        closeAllStaticPopovers();
+      }
+    });
+
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
         drawZoomLines();
