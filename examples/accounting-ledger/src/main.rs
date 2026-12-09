@@ -331,8 +331,9 @@ mod tests {
         assert!(page_html.contains("data-axis-kind=\"concept\""));
         assert!(page_html.contains("data-opens=\"2026/H1\""));
         assert!(page_html.contains("data-opens=\"liquid\""));
-        assert!(page_html.contains("class=\"w-chart-origin\""));
-        assert!(page_html.contains("class=\"w-chart-origin-line\""));
+        assert!(page_html.contains("class=\"w-chart-x-spine\""));
+        assert!(page_html.contains("class=\"w-chart-y-spine\""));
+        assert!(page_html.contains("data-vertical=\"upright\""));
         assert!(page_html.contains("class=\"w-chart-zero-line\""));
         assert!(page_html.contains("data-zero=\"true\""));
         assert!(page_html.contains("강남 아파트 101호"));

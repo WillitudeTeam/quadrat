@@ -333,8 +333,9 @@ mod tests {
         assert!(page_html.contains("data-output=\"scalar\""));
         assert!(page_html.contains("data-output=\"temporal\""));
         assert!(page_html.contains("data-output=\"meter\""));
-        assert!(page_html.contains("class=\"w-chart-origin\""));
-        assert!(page_html.contains("class=\"w-chart-origin-line\""));
+        assert!(page_html.contains("class=\"w-chart-x-spine\""));
+        assert!(page_html.contains("class=\"w-chart-y-spine\""));
+        assert!(page_html.contains("data-vertical=\"rotated\""));
         assert!(page_html.contains("class=\"w-chart-zero-line\""));
         assert!(page_html.contains("data-zero=\"true\""));
         assert!(page_html.contains("+$25,400 USD"));
