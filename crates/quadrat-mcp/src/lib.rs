@@ -1,4 +1,19 @@
-//! Domain-agnostic MCP Apps (`io.modelcontextprotocol/ui`) JSON-RPC 2.0 helpers and view shell.
+//! Domain-agnostic MCP Apps (`io.modelcontextprotocol/ui`, `text/html;profile=mcp-app`)
+//! JSON-RPC 2.0 protocol helpers, composable view CSS/JS building blocks, and HTML view shell.
+//!
+//! ## Public Surface
+//!
+//! - **Protocol & Capability Constants**: [`VIEW_MIME`], [`VIEWS_EXTENSION`],
+//!   [`PROTOCOL_VERSIONS`], [`APP_PROTOCOL_VERSION`], [`APP_PROTOCOL_VERSIONS`],
+//!   [`INVALID_PARAMS`], [`METHOD_NOT_FOUND`], [`NO_VIEW`], and [`Refusal`].
+//! - **JSON-RPC & MCP Tool/Resource Helpers**: [`supports_view_protocol`], [`draws_views`],
+//!   [`negotiate_protocol_version`], [`initialized_result`], [`ok_response`], [`error_response`],
+//!   [`tool_result`], [`view_resource`], [`view_read_result`], [`asked_for`], [`opt_str`],
+//!   [`opt_bool`], and [`string_list`].
+//! - **Composable View Shell ([`view`])**: [`VIEW_BASE_CSS`], [`FALLBACK_CSS`], [`POPOVER_CSS`],
+//!   [`POPOVER_JS`], [`MCP_BRIDGE_JS`], [`VIEW_SHELL_JS`], [`view_styles_css`],
+//!   [`ViewShellConfig`], [`render_view_page`], [`escape_html`], [`escape_inline_json`], and
+//!   [`escape_style_content`].
 
 pub mod view;
 

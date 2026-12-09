@@ -6,7 +6,7 @@
 //! Two palette presets share the exact same `--w-*` token names:
 //!
 //! - [`THEME_CSS`] (`ThemePreset::Default`): neutral surfaces/lines/inks plus one accent hue
-//!   and verdict tones.
+//!   and state tones.
 //! - [`MONOCHROME_THEME_CSS`] (`ThemePreset::Monochrome`): pure black/white/grey wireframe with
 //!   zero hue anywhere and `@media print` rules ([`PRINT_CSS`]) that always render light paper.
 //!
@@ -46,7 +46,7 @@ impl ThemePreference {
 /// Which colour palette preset is loaded for the `--w-*` tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ThemePreset {
-    /// Neutral surfaces and inks with one accent hue and verdict hues.
+    /// Neutral surfaces and inks with one accent hue and state hues.
     #[default]
     Default,
     /// Pure black/white/grey wireframe with zero hue and light-paper `@media print` rules.
@@ -106,12 +106,12 @@ macro_rules! dark_tokens {
   --w-text-dim: #626262;
 
 
-  /* No verdict: no hue */
+  /* Neutral state: no hue */
   --w-neutral-dot: #898989;
 
   /* Marks in the accent's hue */
 
-  /* Verdict tones. Pass: plain ink beside a small green mark */
+  /* State tones. Pass: plain ink beside a small green mark */
   --w-pass-dot: #3ecf8e;
 
   /* Warn */
@@ -168,12 +168,12 @@ macro_rules! light_tokens {
   --w-text-dim: #9b9b9b;
 
 
-  /* No verdict: no hue */
+  /* Neutral state: no hue */
   --w-neutral-dot: #727272;
 
   /* Marks in the accent's hue */
 
-  /* Verdict tones. Pass: plain ink beside a small green mark */
+  /* State tones. Pass: plain ink beside a small green mark */
   --w-pass-dot: #16a34a;
 
   /* Warn */
@@ -315,7 +315,7 @@ pub const THEME_CSS: &str = concat!(
   /* Three type roles (enable the optional `latin-faces` feature to embed the Latin TTFs).
      Display: titles and headings. */
   --w-font-display: "Michroma", "Saira", system-ui, sans-serif;
-  /* Sans: labels, notes, verdicts, and ages. */
+  /* Sans: labels, notes, state tags, and ages. */
   --w-font-sans: "Saira", system-ui, sans-serif;
   /* Monospace: quoted source values and tabular figures. */
   --w-font-mono: "Martian Mono", ui-monospace, monospace;
@@ -534,7 +534,7 @@ mod tests {
     }
 
     /// The tokens that may hold a hue in the default palette: the accent, the colour data is
-    /// drawn in, and the verdict tones.
+    /// drawn in, and the state tones.
     fn may_hold_hue(name: &str) -> bool {
         const GREY_ALL_THE_SAME: [&str; 3] = ["pass-text", "pass-text-soft", "warn-tick"];
         const HUED: [&str; 8] = [

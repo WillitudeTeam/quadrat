@@ -416,7 +416,8 @@ impl RealDomain {
 }
 
 /// An axis of an amount or continuous coordinate: either `0..=100` percents (`domain: None`,
-/// e.g. [`BarScale`]) or an arbitrary real/time interval `[start, end]` (`domain: Some(...)`).
+/// e.g. [`crate::scale::BarScale`]) or an arbitrary real/time interval `[start, end]`
+/// (`domain: Some(...)`).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RealAxis {

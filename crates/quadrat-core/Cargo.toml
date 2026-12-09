@@ -1,5 +1,6 @@
 [package]
 name = "quadrat-core"
+description = "Pure, domain-agnostic 2-axis dimensional chart/table models, triadic axis folding, continuous real/time slicing, deterministic text outlines, scales, and UTC clock formatters."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

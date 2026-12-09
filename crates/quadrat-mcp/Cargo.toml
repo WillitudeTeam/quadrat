@@ -1,5 +1,6 @@
 [package]
 name = "quadrat-mcp"
+description = "Domain-agnostic MCP Apps (io.modelcontextprotocol/ui) JSON-RPC 2.0 protocol helpers, composable CSS/JS view plumbing, and HTML view shell builder."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

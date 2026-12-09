@@ -1,8 +1,28 @@
-//! Domain-agnostic Dioxus 0.7 components, stylesheets, and theme presets for 2-axis charts
-//! and tables built on [`quadrat_core`].
+//! Domain-agnostic Dioxus 0.7 components, stylesheets, optical zoom-projection connectors,
+//! and theme presets for 2-axis charts and spaces built on [`quadrat_core`].
 //!
 //! A component decides nothing: it has no arithmetic and no threshold, only markup chosen by
 //! what its model says.
+//!
+//! ## Public Surface
+//!
+//! - **Components & View Helpers ([`chart`], [`motion`], [`touch`])**: [`Chart`], [`Spaces`],
+//!   [`Turned`], [`InteractivePeek`], [`drawn_together`], [`Readings`], [`Touch`], [`Touches`],
+//!   [`use_changed`], [`use_readings`], [`use_under_way`], and [`use_touches`].
+//! - **Stylesheets & Floating Glass Unfolding ([`chart`], [`motion`], [`page`])**:
+//!   [`CHART_CSS`], [`MOTION_CSS`], [`PAGE_CSS`], [`ZOOM_LINES_CSS`], [`ZOOM_LINES_JS`],
+//!   [`quadrat_rules_css`], and [`quadrat_rules_css_for`]. Unfolded child charts and multiline
+//!   prose/code blocks render in floating translucent frosted-glass `.w-zoom-popover` cards
+//!   connected to their stationary source cell's single `1px` reticle via optical zoom-projection
+//!   rays, degrading to static non-blurred flow under `@media print`.
+//! - **Theme Presets & Print Styles ([`theme`])**: [`ThemePreset`], [`ThemePreference`],
+//!   [`THEME_CSS`], [`MONOCHROME_THEME_CSS`], [`PRINT_CSS`], [`KOREAN_FONT_CSS`],
+//!   [`DARK_TOKENS`], [`LIGHT_TOKENS`], [`MONOCHROME_DARK_TOKENS`], and
+//!   [`MONOCHROME_LIGHT_TOKENS`].
+//! - **Optional Features**:
+//!   - `ssr` *(default)*: enables [`chart_page`] and [`chart_page_with_css`] via `dioxus-ssr`.
+//!   - `latin-faces`: enables bundled `Michroma`, `Saira`, and `Martian Mono` font faces via
+//!     [`faces_css`] and [`quadrat_css`].
 
 pub mod chart;
 #[cfg(feature = "latin-faces")]

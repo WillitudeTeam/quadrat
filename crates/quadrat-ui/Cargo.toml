@@ -1,5 +1,6 @@
 [package]
 name = "quadrat-ui"
+description = "Domain-agnostic Dioxus 0.7 2-axis chart/space components, triadic geometric axis glyphs, floating frosted-glass unfold popovers, optical zoom-projection connectors, and theme presets."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,17 +1,21 @@
 //! The one view: a chart of two axes ([`quadrat_core::ChartModel`]), drawn the same whatever it
 //! is a chart of.
 //!
-//! The two axis lines are solid and meet at the leading top corner. An axis of names has a band
-//! of one unit for each name; an axis of an amount is one line with a direction, and a mark
-//! stands on it by its percent. No band is fitted to its text: a name is written from where its
-//! band begins, and across, where the next name begins where the band ends, it is cut there with
-//! an ellipsis.
+//! The two axis lines are solid and meet at the leading top corner. Every axis carries one of the
+//! three triadic ontological glyphs (`Time`, `Space`, `Concept`). An axis of names
+//! ([`quadrat_core::Axis::Bands`]) assigns a uniform band to each name and supports hierarchical
+//! branch folding; an axis of an amount or continuous coordinate ([`quadrat_core::Axis::Real`])
+//! draws a graduated scale with optional native [`quadrat_core::RealDomain`] and
+//! [`quadrat_core::RealSlice`] window/cursor overlays.
 //!
-//! Pressing a band or a mark fixes the desk at it ([`Spaces`]): what is fixed is written in one
-//! line above the spaces, every chart that has the dimension is narrowed to it, and the charts
-//! folded under it are drawn after the chart it stands in. Nothing floats over a chart, and
-//! nothing opens under the pointer alone. A mark with a chart of names folded under it is drawn
-//! as that chart made small. The view decides nothing: it places what the model places.
+//! Pressing a band or a mark fixes the view at it ([`Spaces`]): what is fixed is written in one
+//! line above the spaces, and every chart sharing that dimension is narrowed to it. Opening a
+//! foldable cell (`+id`) leaves every parent row and column stationary, frames the opened cell's
+//! canonical [`quadrat_core::Output`] primitive with a single `1px` source reticle, and renders
+//! unfolded child charts and multiline prose/code blocks in a floating translucent frosted-glass
+//! `.w-zoom-popover` anchored by optical zoom-projection rays ([`crate::ZOOM_LINES_JS`]),
+//! falling back to static non-blurred flow under `@media print`. The view decides nothing: it
+//! places what the model places.
 
 use dioxus::prelude::*;
 use quadrat_core::{
@@ -79,10 +83,8 @@ pub const CHART_CSS: &str = r#"
   color: var(--w-fail-text);
 }
 
-/* The desk's spaces. The status is as wide as the desk, and so is the line that says what is
-   fixed, and so is a space of more than one table, whether the others are further axes beside
-   its chart or tables of their own under it; the others stand two abreast, each as wide as its
-   charts. */
+/* The view's spaces. Fixed conditioning lines and multi-table spaces span the full grid width;
+   single-table spaces stand two abreast, each sized to its charts. */
 .w-spaces {
   display: grid;
   grid-template-columns: auto auto;
@@ -370,7 +372,7 @@ pub const CHART_CSS: &str = r#"
 .w-fixed {
   display: flex;
   flex-direction: column;
-  /* It asks no width of the desk: its lines go onto more lines where the desk is narrower. */
+  /* It asks no width of the view: its lines wrap where the container is narrower. */
   width: 0;
   min-width: 100%;
   box-sizing: border-box;
@@ -418,7 +420,7 @@ pub const CHART_CSS: &str = r#"
   white-space: nowrap;
 }
 
-/* A sign of the notation, in a face of the system that draws it at its full size: the desk's
+/* A sign of the notation, in a face of the system that draws it at its full size: the view's
    own faces draw these small or not at all. */
 .w-sign {
   font-family: "STIX Two Math", "Apple Symbols", serif;
@@ -1123,7 +1125,7 @@ pub const CHART_CSS: &str = r#"
   color: var(--w-text-dim);
 }
 
-/* Hue is the accent's and a verdict's. What is decided is filled; what is not is a frame. */
+/* Hue is reserved for accent and state tones. What is decided is filled; what is open is hollow. */
 .w-chart-mark {
   --w-mark: var(--w-neutral-dot);
   box-sizing: border-box;
@@ -1425,21 +1427,21 @@ pub const CHART_CSS: &str = r#"
   color: var(--w-fail-text);
 }
 
-/* The cell of a point the desk is fixed at or unfolded from is marked with a quiet wash rather
+/* The cell of a point the view is fixed at or unfolded from is marked with a quiet wash rather
    than an inset box-shadow that would double against gridlines or the 1px source reticle. */
 .w-chart-cell:has(> .w-chart-at[data-open="true"]),
 .w-chart-cell:has(> .w-chart-at[data-unfolded="true"]) {
   background: color-mix(in srgb, var(--w-accent-wash) 34%, transparent);
 }
 
-/* The point the desk is fixed at is marked for as long as it is. Unfolded points highlight
+/* The point the view is fixed at is marked for as long as it is. Unfolded points highlight
    their mark aperture with a single 1px reticle so no outer button outline stacks over it. */
 .w-chart-at[data-open="true"]:not([data-unfolded="true"]) > .w-chart-press {
   outline: 1px solid var(--w-accent-border);
   outline-offset: 3px;
 }
 
-/* A point's coordinate is read on the axes, for as long as the desk is fixed at it.
+/* A point's coordinate is read on the axes, for as long as the view is fixed at it.
    On an axis of names the name of its band is marked where it is written. On an amount the
    axis writes only some places, so the point's own is written on the axis, at that place, over
    whatever tick stands there. */
@@ -1493,11 +1495,11 @@ fn SaidList(said: Vec<Said>) -> Element {
     }
 }
 
-/// One name on an axis: pressed, the desk fixes at it (`aria-pressed`).
+/// One name on an axis: pressed, the view fixes at it (`aria-pressed`).
 #[component]
 fn BandName(
     band: Band,
-    /// The desk is fixed at it.
+    /// The view is fixed at it.
     #[props(default)]
     is_open: bool,
     /// Interactive when rendered inside [`Spaces`] (cross-space narrowing) or when the band owns
@@ -1696,9 +1698,10 @@ fn AxisTitle(title: String, y_kind: AxisKind, x_kind: Option<AxisKind>) -> Eleme
     }
 }
 
-/// One mark: pressed, the view is fixed at it. A mark with a table of its own folded under it
-/// has the mark of a branch before it: that opens the table after the one the mark is in, and
-/// fixes nothing. Its primitive cell representation is selected by [`Mark::output`].
+/// One mark: pressed, the view is fixed at it. A mark with child charts or multiline text blocks
+/// folded under it carries a branch toggle that unfolds them in a floating frosted-glass
+/// `.w-zoom-popover` without moving parent grid rows or fixing coordinates. Its primitive cell
+/// representation is selected by [`Mark::output`].
 #[component]
 fn MarkAt(
     mark: Mark,
@@ -1706,7 +1709,7 @@ fn MarkAt(
     projected_x: Place,
     /// Projected Y coordinate (`0..=100` percent for continuous real axes, or original `Place`).
     projected_y: Place,
-    /// The desk is fixed at it (`pressed`).
+    /// The view is fixed at it (`pressed`).
     #[props(default)]
     is_open: bool,
     /// Its own tables or text blocks are unfolded in place (`opened`).
@@ -3060,7 +3063,7 @@ struct DrawnSpace {
     nothing_of: Option<Nothing>,
     /// Each chart with the charts drawn beside it.
     charts: Vec<(ChartModel, Vec<ChartModel>)>,
-    /// It has more than one table, beside its chart or under it: it takes the desk's width.
+    /// It has more than one root table, or a secondary table drawn beside it: it spans the grid width.
     is_wide: bool,
 }
 

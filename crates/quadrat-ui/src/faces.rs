@@ -2,7 +2,7 @@
 //!
 //! - **Michroma** names things: titles and headings. It has one weight, so a title stands out
 //!   by its size and ink and never by a bolder cut.
-//! - **Saira**, at its expanded width, sets labels, notes, verdicts, and ages.
+//! - **Saira**, at its expanded width, sets labels, notes, state tags, and ages.
 //! - **Martian Mono**, at a narrow width, sets quoted values and numeric columns.
 //!
 //! Each file is as the Google Fonts repository publishes it (`github.com/google/fonts`,
