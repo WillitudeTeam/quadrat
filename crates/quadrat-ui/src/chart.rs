@@ -142,14 +142,18 @@ pub const CHART_CSS: &str = r#"
   align-items: stretch;
 }
 
+/* Recursive `.w-space` HUD corner-reticle frame on every unfolded target chart so a codomain
+   sub-chart nested inside a cell is visually self-similar to a root space across every theme. */
 .w-chart[data-unfolded-child="true"] {
   position: relative;
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
   padding: 10px 12px 12px;
-  border: 1px solid color-mix(in srgb, var(--w-accent-border) 62%, var(--w-border-strong));
-  background: color-mix(in srgb, var(--w-surface-1) 94%, var(--w-accent-wash));
+  border-radius: var(--w-r-none);
+  background: var(--w-hud-reticle-bg);
+  background-origin: border-box;
+  border: 1px solid var(--w-border);
 }
 
 .w-chart[data-unfolded-child="true"][data-compact="true"] {
@@ -3520,6 +3524,17 @@ mod tests {
         assert!(
             !CHART_CSS.contains(".w-chart-cell[data-x=\"band\"] {\n  width: 0;"),
             "band cells must contribute intrinsic width inside fit-content grids"
+        );
+        let unfolded_css = CHART_CSS
+            .split(".w-chart[data-unfolded-child=\"true\"] {")
+            .nth(1)
+            .and_then(|s| s.split('}').next())
+            .unwrap_or_default();
+        assert!(
+            unfolded_css.contains("background: var(--w-hud-reticle-bg);")
+                && unfolded_css.contains("background-origin: border-box;")
+                && unfolded_css.contains("border: 1px solid var(--w-border);"),
+            "unfolded child charts must reuse the recursive .w-space corner reticle frame: {unfolded_css}"
         );
     }
 }

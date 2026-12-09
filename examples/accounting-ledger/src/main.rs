@@ -9,7 +9,9 @@ use quadrat_core::{
     SignedDirection, SpaceModel, TimeSpec, Tone, chart_text, figures_with_kinds, named, said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
-use quadrat_ui::{PAGE_CSS, Spaces, ThemePreset, ZOOM_LINES_CSS, quadrat_rules_css_for};
+use quadrat_ui::{
+    PAGE_CSS, Spaces, ThemePreset, ZOOM_LINES_CSS, ZOOM_LINES_JS, quadrat_rules_css_for,
+};
 
 fn balance_sheet_space() -> SpaceModel {
     let apt_value = Quantity::new("\u{20a9}680,000,000")
@@ -290,7 +292,7 @@ pub fn render_ledger() -> (String, String, String) {
     ]
     .join("\n");
     let page_html = format!(
-        "<!doctype html>\n<html lang=\"ko\" data-theme=\"light\">\n<head>\n<meta charset=\"utf-8\">\n<title>개인 회계 원장 예시</title>\n<style>{css}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n"
+        "<!doctype html>\n<html lang=\"ko\" data-theme=\"light\">\n<head>\n<meta charset=\"utf-8\">\n<title>개인 회계 원장 예시</title>\n<style>{css}</style>\n</head>\n<body>\n{body}\n<script>{ZOOM_LINES_JS}</script>\n</body>\n</html>\n"
     );
     let mcp_html = render_view_page(&ViewShellConfig {
         title: "개인 회계 원장 MCP 뷰",
@@ -342,6 +344,7 @@ mod tests {
         assert!(!page_html.contains("w-chart-codomain"));
         assert!(page_html.contains("class=\"w-chart-zero-line\""));
         assert!(page_html.contains("data-zero=\"true\""));
+        assert!(page_html.contains("__quadratDrawZoomLines"));
         assert!(page_html.contains("강남 아파트 101호"));
         assert!(page_html.contains("84.95 m\u{b2}"));
         assert!(page_html.contains("\u{20a9}680,000,000 KRW"));

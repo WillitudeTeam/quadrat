@@ -11,7 +11,8 @@ use quadrat_core::{
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
 use quadrat_ui::{
-    InteractivePeek, PAGE_CSS, Spaces, ThemePreset, ZOOM_LINES_CSS, quadrat_rules_css_for,
+    InteractivePeek, PAGE_CSS, Spaces, ThemePreset, ZOOM_LINES_CSS, ZOOM_LINES_JS,
+    quadrat_rules_css_for,
 };
 
 fn operations_space() -> SpaceModel {
@@ -288,7 +289,7 @@ pub fn render_board() -> (String, String, String) {
     ]
     .join("\n");
     let page_html = format!(
-        "<!doctype html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n<meta charset=\"utf-8\">\n<title>Quant Board Example</title>\n<style>{css}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n"
+        "<!doctype html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n<meta charset=\"utf-8\">\n<title>Quant Board Example</title>\n<style>{css}</style>\n</head>\n<body>\n{body}\n<script>{ZOOM_LINES_JS}</script>\n</body>\n</html>\n"
     );
     let mcp_html = render_view_page(&ViewShellConfig {
         title: "Quant Board MCP View",
@@ -346,6 +347,7 @@ mod tests {
         assert!(!page_html.contains("w-chart-codomain"));
         assert!(page_html.contains("class=\"w-chart-zero-line\""));
         assert!(page_html.contains("data-zero=\"true\""));
+        assert!(page_html.contains("__quadratDrawZoomLines"));
         assert!(page_html.contains("+$25,400 USD"));
         assert!(page_html.contains("2026-12-01T12:05:10Z"));
         assert!(!page_html.contains("text-transform"));
