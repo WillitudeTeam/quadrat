@@ -6,7 +6,8 @@
 use dioxus::prelude::*;
 use quadrat_core::{
     Axis, AxisKind, Band, BarScale, ChartModel, Line, Mark, Output, Place, Quantity, Shape,
-    SignedDirection, SpaceModel, TimeSpec, Tone, chart_text, figures_with_kinds, named, said,
+    SignedDirection, SpaceModel, TextBlock, TimeSpec, Tone, chart_text, figures_with_kinds, named,
+    said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
 use quadrat_ui::{
@@ -110,7 +111,20 @@ fn balance_sheet_space() -> SpaceModel {
                 .with_amount(deposit_value.display_text())
                 .with_attention(true)
                 .with_card(vec![said("만기일", "2027-03-01")])
-                .with_note(vec![said("메모", "갱신 여부 통지 필요")]),
+                .with_note(vec![said("메모", "갱신 여부 통지 필요")])
+                .with_blocks(vec![
+                    TextBlock::prose(
+                        "blk-dep-memo",
+                        "갱신 검토 메모",
+                        "계약 만기 3개월 전까지 임차인에게 갱신 조건 변경 여부를 서면으로 통지해야 합니다.\n\n보증금 변동이 없을 경우 기존 확정일자 효력이 유지되며, 추가 증액분만 별도 등기 확인이 필요합니다.",
+                    ),
+                    TextBlock::code(
+                        "blk-dep-entry",
+                        "Beancount 분개",
+                        "2026-12-01 * \"강남 아파트 101호\" \"임대보증금 잔액 확인\"\n  Liabilities:LeaseDeposit:Apt-101  -320,000,000 KRW\n  Assets:RealEstate:Apt-101          680,000,000 KRW",
+                    )
+                    .with_format("beancount"),
+                ]),
             Mark::at("m-cash-nov", Place::Band(1), Place::Band(2))
                 .with_output(Output::State)
                 .with_shape(Shape::Filled)
@@ -280,6 +294,7 @@ pub fn render_ledger() -> (String, String, String) {
                     "+2026/H2".to_owned(),
                     "+prop".to_owned(),
                     "+prop/main".to_owned(),
+                    "+m-dep-dec".to_owned(),
                 ],
             }
         }
@@ -349,6 +364,9 @@ mod tests {
         assert!(page_html.contains("84.95 m\u{b2}"));
         assert!(page_html.contains("\u{20a9}680,000,000 KRW"));
         assert!(page_html.contains("open failed: bank-2026-12.csv not found"));
+        assert!(page_html.contains("class=\"w-chart w-text-block\""));
+        assert!(page_html.contains("갱신 검토 메모"));
+        assert!(page_html.contains("Beancount 분개"));
         assert!(!page_html.contains("text-transform"));
 
         assert!(mcp_html.contains("validateHostHandshake"));

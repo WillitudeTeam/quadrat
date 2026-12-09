@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use crate::chart::{Axis, Band, ChartModel, Mark, Place, Said, Tone};
+use crate::chart::{Axis, Band, ChartModel, Mark, Place, Said, TextBlock, Tone};
 use crate::space::SpaceModel;
 
 /// One chart as text, with every chart folded under it.
@@ -36,6 +36,14 @@ fn find(chart: &ChartModel, id: &str, out: &mut String) -> bool {
     }
     if let Some(band) = bands(chart).find(|band| band.id == id) {
         write_band(out, band, 0);
+        return true;
+    }
+    if let Some(block) = bands(chart)
+        .flat_map(|band| &band.blocks)
+        .chain(chart.marks.iter().flat_map(|mark| &mark.blocks))
+        .find(|block| block.id == id)
+    {
+        write_block(out, block, 0);
         return true;
     }
     if let Some(mark) = chart.marks.iter().find(|mark| mark.id == id) {
@@ -78,15 +86,25 @@ fn write_chart(out: &mut String, chart: &ChartModel, depth: usize) {
                 }
             }
             Axis::Real(real) => {
-                let ticks = real
-                    .ticks
+                let resolved = real.resolved_ticks();
+                let ticks = resolved
                     .iter()
                     .map(|(at, name)| format!("{name} at {at:.0}%"))
                     .collect::<Vec<_>>()
                     .join(", ");
+                let range = real
+                    .domain
+                    .map(|dom| {
+                        format!(
+                            " [{}..{}]",
+                            real.format_value(dom.start),
+                            real.format_value(dom.end)
+                        )
+                    })
+                    .unwrap_or_default();
                 let _ = writeln!(
                     out,
-                    "{}{way} ({kind}): {} (an amount){}{ticks}",
+                    "{}{way} ({kind}): {}{range} (an amount){}{ticks}",
                     pad(depth + 1),
                     real.name,
                     if ticks.is_empty() { "" } else { ": " }
@@ -132,6 +150,29 @@ fn write_band(out: &mut String, band: &Band, depth: usize) {
     for chart in &band.fold {
         write_chart(out, chart, depth + 1);
     }
+    for block in &band.blocks {
+        write_block(out, block, depth + 1);
+    }
+}
+
+fn write_block(out: &mut String, block: &TextBlock, depth: usize) {
+    let title = block.display_title();
+    let kind = block.kind.as_slug();
+    if let Some(fmt) = &block.format
+        && !fmt.is_empty()
+    {
+        let _ = writeln!(out, "{}{title} ({kind}, {fmt}) [{}]:", pad(depth), block.id);
+    } else {
+        let _ = writeln!(out, "{}{title} ({kind}) [{}]:", pad(depth), block.id);
+    }
+    let body_pad = pad(depth + 1);
+    for line in block.body.lines() {
+        if line.is_empty() {
+            let _ = writeln!(out);
+        } else {
+            let _ = writeln!(out, "{body_pad}{line}");
+        }
+    }
 }
 
 fn write_mark(out: &mut String, chart: &ChartModel, mark: &Mark, depth: usize) {
@@ -146,9 +187,19 @@ fn write_mark(out: &mut String, chart: &ChartModel, mark: &Mark, depth: usize) {
                 }
             },
         ),
-        (Axis::Real(real), Place::At(at)) => format!("{} at {at:.1}%", real.name),
+        (Axis::Real(real), Place::At(at)) => {
+            if real.domain.is_some() {
+                format!("{} at {}", real.name, real.format_value(at))
+            } else {
+                format!("{} at {at:.1}%", real.name)
+            }
+        }
         (Axis::Real(real), Place::Span(from, to)) => {
-            format!("{} from {from:.1}% to {to:.1}%", real.name)
+            if real.domain.is_some() {
+                format!("{} {}", real.name, real.format_span(from, to))
+            } else {
+                format!("{} from {from:.1}% to {to:.1}%", real.name)
+            }
         }
         (_, place) => format!("{place:?}"),
     };
@@ -179,6 +230,9 @@ fn write_mark(out: &mut String, chart: &ChartModel, mark: &Mark, depth: usize) {
     for chart in &mark.fold {
         write_chart(out, chart, depth + 1);
     }
+    for block in &mark.blocks {
+        write_block(out, block, depth + 1);
+    }
 }
 
 /// What a band or a mark states: each value it goes to, then its sentences.
@@ -204,6 +258,7 @@ mod tests {
             x: Axis::Real(RealAxis {
                 kind: AxisKind::Concept,
                 name: "KRW".to_owned(),
+                domain: None,
                 ticks: vec![(0.0, "0".to_owned()), (100.0, "100".to_owned())],
                 is_signed: false,
             }),
@@ -257,5 +312,55 @@ mod tests {
         };
         assert!(sub_text.contains("Cash = 50 [row-1]"));
         assert_eq!(text_of(&spaces, "absent"), None);
+    }
+
+    #[test]
+    fn chart_text_and_text_of_format_text_blocks_and_continuous_time_domains() {
+        let base_ms = 1_796_126_400_000.0;
+        let chart = ChartModel {
+            id: "timeline".to_owned(),
+            title: "Stage \u{d7} UTC".to_owned(),
+            x: Axis::Real(RealAxis::time_ms("UTC", base_ms, base_ms + 60_000.0)),
+            y: Axis::concept(vec![named("Stage", "build")]),
+            marks: vec![
+                Mark::at(
+                    "m-span",
+                    Place::Span(base_ms, base_ms + 30_000.0),
+                    Place::Band(0),
+                )
+                .with_blocks(vec![
+                    TextBlock::prose(
+                        "blk-prose",
+                        "Overview",
+                        "First paragraph.\n\nSecond paragraph.",
+                    ),
+                    TextBlock::code("blk-code", "Spec", "{\n  \"step\": 1\n}").with_format("json"),
+                ]),
+                Mark::at("m-at", Place::At(base_ms + 12_345.0), Place::Band(0)),
+            ],
+        };
+        let spaces = vec![SpaceModel {
+            id: "s".to_owned(),
+            of: Vec::new(),
+            is_kept_whole: false,
+            charts: vec![chart.clone()],
+        }];
+
+        let text = chart_text(&chart);
+        assert!(
+            text.contains("UTC [2026-12-01T12:00:00Z..2026-12-01T12:01:00Z]"),
+            "{text}"
+        );
+        assert!(text.contains("UTC 12:00:00..12:00:30 (30 s)"), "{text}");
+        assert!(text.contains("UTC at 2026-12-01T12:00:12.345Z"), "{text}");
+        assert!(text.contains("Overview (prose) [blk-prose]:"));
+        assert!(text.contains("First paragraph."));
+        assert!(text.contains("Spec (code, json) [blk-code]:"));
+        assert!(text.contains("\"step\": 1"));
+
+        let Some(blk) = text_of(&spaces, "blk-code") else {
+            panic!("block id should resolve in text_of");
+        };
+        assert!(blk.contains("Spec (code, json) [blk-code]:") && blk.contains("\"step\": 1"));
     }
 }

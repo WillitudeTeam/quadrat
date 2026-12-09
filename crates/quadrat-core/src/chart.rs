@@ -12,7 +12,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::clock::{RecordedInstant, TimeSpec, format_age};
+use crate::clock::{
+    RecordedInstant, TimeSpec, format_age, format_duration_ms, format_epoch_ms_iso8601,
+    format_epoch_ms_tick,
+};
 use crate::scale::{LineBar, Quantity};
 
 /// A label and the value it has, as a card or conditioning coordinate says them.
@@ -160,6 +163,88 @@ impl Naming {
     }
 }
 
+/// Presentation format for an unfolded multiline text block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextKind {
+    /// Wrapped multiline prose preserving paragraphs and line breaks.
+    #[default]
+    Prose,
+    /// Monospace code or structured text preserving indentation and newlines.
+    Code,
+}
+
+impl TextKind {
+    #[must_use]
+    pub const fn as_slug(self) -> &'static str {
+        match self {
+            Self::Prose => "prose",
+            Self::Code => "code",
+        }
+    }
+}
+
+/// A multiline prose or monospace code/structured text block unfolded from a [`Mark`] or [`Band`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TextBlock {
+    pub id: String,
+    pub title: String,
+    pub kind: TextKind,
+    /// Optional concise syntax/format label shown quietly beside monospace blocks (e.g. `"json"`).
+    pub format: Option<String>,
+    pub body: String,
+}
+
+impl TextBlock {
+    /// Builds a multiline prose block preserving paragraph and line breaks.
+    #[must_use]
+    pub fn prose(id: impl Into<String>, title: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            kind: TextKind::Prose,
+            format: None,
+            body: body.into(),
+        }
+    }
+
+    /// Builds a monospace code or structured text block preserving indentation and newlines.
+    #[must_use]
+    pub fn code(id: impl Into<String>, title: impl Into<String>, body: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            kind: TextKind::Code,
+            format: None,
+            body: body.into(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_format(mut self, format: impl Into<String>) -> Self {
+        self.format = Some(format.into());
+        self
+    }
+
+    /// Concise display label for the block in cell labels and text outlines.
+    #[must_use]
+    pub fn display_title(&self) -> String {
+        if !self.title.is_empty() {
+            return self.title.clone();
+        }
+        if let Some(fmt) = &self.format
+            && !fmt.is_empty()
+        {
+            return fmt.clone();
+        }
+        match self.kind {
+            TextKind::Prose => "Prose".to_owned(),
+            TextKind::Code => "Code".to_owned(),
+        }
+    }
+}
+
 /// One name on an axis of names.
 ///
 /// Any axis (`Time`, `Space`, or `Concept`) forms a foldable hierarchy via `under` + `closes`:
@@ -194,6 +279,8 @@ pub struct Band {
     /// What is said of the band in a sentence, which stands on no dimension.
     pub note: Vec<Said>,
     pub fold: Vec<ChartModel>,
+    /// Multiline prose or monospace code/structured text blocks unfolded from this band.
+    pub blocks: Vec<TextBlock>,
 }
 
 impl Band {
@@ -249,28 +336,265 @@ impl Band {
         self.card = card;
         self
     }
+
+    #[must_use]
+    pub fn with_blocks(mut self, blocks: Vec<TextBlock>) -> Self {
+        self.blocks = blocks;
+        self
+    }
 }
 
-/// An axis of an amount: a line from 0 to 100 percent of what it measures.
+/// Continuous coordinate domain `[start, end]` for a [`RealAxis`].
+///
+/// When present on [`RealAxis::domain`], [`Place::At`] and [`Place::Span`] coordinates on that
+/// axis are expressed in native real units (e.g. Unix epoch milliseconds for [`AxisKind::Time`],
+/// or arbitrary `[min, max]` intervals) and linearly projected onto `[0%, 100%]`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RealDomain {
+    pub start: f64,
+    pub end: f64,
+}
+
+impl RealDomain {
+    /// Builds a finite, non-degenerate domain ordered as `[min(a, b), max(a, b)]`.
+    #[must_use]
+    pub fn new(start: f64, end: f64) -> Option<Self> {
+        if !start.is_finite() || !end.is_finite() {
+            return None;
+        }
+        let (lo, hi) = (start.min(end), start.max(end));
+        (hi > lo).then_some(Self { start: lo, end: hi })
+    }
+
+    #[must_use]
+    pub fn span(self) -> f64 {
+        (self.end - self.start).abs()
+    }
+
+    #[must_use]
+    pub fn pct_unclamped(self, value: f64) -> f64 {
+        let span = self.end - self.start;
+        if span == 0.0 || !span.is_finite() {
+            0.0
+        } else {
+            (value - self.start) / span * 100.0
+        }
+    }
+
+    #[must_use]
+    pub fn pct(self, value: f64) -> f64 {
+        self.pct_unclamped(value).clamp(0.0, 100.0)
+    }
+
+    #[must_use]
+    pub fn value_at_pct(self, pct: f64) -> f64 {
+        self.start + (pct.clamp(0.0, 100.0) / 100.0) * (self.end - self.start)
+    }
+
+    #[must_use]
+    pub fn contains(self, value: f64) -> bool {
+        value.is_finite() && value >= self.start && value <= self.end
+    }
+
+    #[must_use]
+    pub fn overlaps(self, a: f64, b: f64) -> bool {
+        if !a.is_finite() || !b.is_finite() {
+            return false;
+        }
+        let (lo, hi) = (a.min(b), a.max(b));
+        hi >= self.start && lo <= self.end
+    }
+
+    #[must_use]
+    pub fn clamp_span(self, a: f64, b: f64) -> Option<(f64, f64)> {
+        if !self.overlaps(a, b) {
+            return None;
+        }
+        let (lo, hi) = (a.min(b), a.max(b));
+        Some((lo.max(self.start), hi.min(self.end)))
+    }
+}
+
+/// An axis of an amount or continuous coordinate: either `0..=100` percents (`domain: None`,
+/// e.g. [`BarScale`]) or an arbitrary real/time interval `[start, end]` (`domain: Some(...)`).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RealAxis {
     pub kind: AxisKind,
     pub name: String,
-    /// Places on the line that are named, each a percent and its name.
+    /// Optional native continuous domain `[start, end]` (Unix epoch ms for [`AxisKind::Time`]).
+    pub domain: Option<RealDomain>,
+    /// Places on the line that are named, each a percent (`0..=100`) and its label.
     pub ticks: Vec<(f64, String)>,
     /// The amount goes below zero too: the line points both ways.
     pub is_signed: bool,
 }
 
+fn format_real_tick(value: f64, span: f64) -> String {
+    if value.abs() < span * 1e-9 {
+        return "0".to_owned();
+    }
+    let abs_span = span.abs();
+    if abs_span >= 100.0 {
+        format!("{value:.0}")
+    } else if abs_span >= 10.0 {
+        trim_trailing_zeros(format!("{value:.1}"))
+    } else if abs_span >= 1.0 {
+        trim_trailing_zeros(format!("{value:.2}"))
+    } else {
+        trim_trailing_zeros(format!("{value:.3}"))
+    }
+}
+
+fn trim_trailing_zeros(mut s: String) -> String {
+    if s.contains('.') {
+        while s.ends_with('0') {
+            s.pop();
+        }
+        if s.ends_with('.') {
+            s.pop();
+        }
+    }
+    if s == "-0" { "0".to_owned() } else { s }
+}
+
 impl RealAxis {
-    /// Returns the percent coordinate of the `"0"` tick when present on this scale.
+    /// Builds a continuous real axis spanning `[start, end]`.
+    #[must_use]
+    pub fn continuous(kind: AxisKind, name: impl Into<String>, start: f64, end: f64) -> Self {
+        let domain = RealDomain::new(start, end);
+        let is_signed = domain.is_some_and(|d| d.start < 0.0 && d.end > 0.0);
+        Self {
+            kind,
+            name: name.into(),
+            domain,
+            ticks: Vec::new(),
+            is_signed,
+        }
+    }
+
+    /// Builds a continuous UTC [`AxisKind::Time`] axis spanning `[start_ms, end_ms]` (Unix epoch
+    /// milliseconds).
+    #[must_use]
+    pub fn time_ms(name: impl Into<String>, start_ms: f64, end_ms: f64) -> Self {
+        Self::continuous(AxisKind::Time, name, start_ms, end_ms)
+    }
+
+    /// Projects a [`Place`] on this axis into `0..=100` percent coordinates for rendering.
+    /// When `domain` is `None`, returns `place` unchanged.
+    #[must_use]
+    pub fn project_place(&self, place: Place) -> Place {
+        let Some(domain) = self.domain else {
+            return place;
+        };
+        match place {
+            Place::Band(at) => Place::Band(at),
+            Place::At(val) => Place::At(domain.pct(val)),
+            Place::Span(a, b) => Place::Span(domain.pct(a.min(b)), domain.pct(a.max(b))),
+        }
+    }
+
+    /// Returns a cloned axis zoomed to `[start, end]`, clearing cached ticks so graduated ticks
+    /// recompute at the zoomed precision.
+    #[must_use]
+    pub fn sliced(&self, start: f64, end: f64) -> Self {
+        let domain = RealDomain::new(start, end).or(self.domain);
+        let is_signed = domain.is_some_and(|d| d.start < 0.0 && d.end > 0.0);
+        Self {
+            kind: self.kind,
+            name: self.name.clone(),
+            domain,
+            ticks: Vec::new(),
+            is_signed,
+        }
+    }
+
+    /// Formats a native coordinate value on this axis (UTC ISO 8601 for `AxisKind::Time`).
+    #[must_use]
+    pub fn format_value(&self, value: f64) -> String {
+        if self.kind == AxisKind::Time && value.is_finite() && value >= 0.0 {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let ms = value.round() as u64;
+            format_epoch_ms_iso8601(ms)
+        } else {
+            let span = self.domain.map_or(100.0, RealDomain::span);
+            format_real_tick(value, span)
+        }
+    }
+
+    /// Formats a native tick label adapted to this axis's visible span.
+    #[must_use]
+    pub fn format_tick(&self, value: f64) -> String {
+        let span = self.domain.map_or(100.0, RealDomain::span);
+        if self.kind == AxisKind::Time && value.is_finite() && value >= 0.0 {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let ms = value.round() as u64;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let span_ms = span.round() as u64;
+            format_epoch_ms_tick(ms, span_ms)
+        } else {
+            format_real_tick(value, span)
+        }
+    }
+
+    /// Formats a span `[start, end]` concisely (with duration for `AxisKind::Time`).
+    #[must_use]
+    pub fn format_span(&self, start: f64, end: f64) -> String {
+        let (lo, hi) = (start.min(end), start.max(end));
+        if self.kind == AxisKind::Time && lo.is_finite() && hi.is_finite() && lo >= 0.0 {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let lo_ms = lo.round() as u64;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let hi_ms = hi.round() as u64;
+            let span_ms = hi_ms.saturating_sub(lo_ms);
+            format!(
+                "{}..{} ({})",
+                format_epoch_ms_tick(lo_ms, span_ms.max(1)),
+                format_epoch_ms_tick(hi_ms, span_ms.max(1)),
+                format_duration_ms(span_ms)
+            )
+        } else {
+            format!("{}..{}", self.format_value(lo), self.format_value(hi))
+        }
+    }
+
+    /// Returns explicit `ticks` when provided, or synthesizes crisp graduated ruler ticks from
+    /// `domain` with adaptive precision.
+    #[must_use]
+    pub fn resolved_ticks(&self) -> Vec<(f64, String)> {
+        if !self.ticks.is_empty() {
+            return self.ticks.clone();
+        }
+        let Some(domain) = self.domain else {
+            return Vec::new();
+        };
+        if domain.start < 0.0 && domain.end > 0.0 {
+            return vec![
+                (0.0, self.format_tick(domain.start)),
+                (domain.pct(0.0), "0".to_owned()),
+                (100.0, self.format_tick(domain.end)),
+            ];
+        }
+        [0.0, 25.0, 50.0, 75.0, 100.0]
+            .into_iter()
+            .map(|pct| (pct, self.format_tick(domain.value_at_pct(pct))))
+            .collect()
+    }
+
+    /// Returns the percent coordinate of the `"0"` tick when present on this scale or domain.
     #[must_use]
     pub fn zero_pct(&self) -> Option<f64> {
-        self.ticks
+        if let Some(pct) = self
+            .ticks
             .iter()
             .find(|(_, label)| label.trim() == "0")
             .map(|(at, _)| *at)
+        {
+            return Some(pct);
+        }
+        self.domain
+            .filter(|d| d.start < 0.0 && d.end > 0.0)
+            .map(|d| d.pct(0.0))
     }
 }
 
@@ -434,6 +758,9 @@ pub struct Mark {
     pub note: Vec<Said>,
     #[serde(default)]
     pub fold: Vec<ChartModel>,
+    /// Multiline prose or monospace code/structured text blocks unfolded from this mark.
+    #[serde(default)]
+    pub blocks: Vec<TextBlock>,
 }
 
 impl Mark {
@@ -455,6 +782,7 @@ impl Mark {
             card: Vec::new(),
             note: Vec::new(),
             fold: Vec::new(),
+            blocks: Vec::new(),
         }
     }
 
@@ -549,6 +877,12 @@ impl Mark {
         self
     }
 
+    #[must_use]
+    pub fn with_blocks(mut self, blocks: Vec<TextBlock>) -> Self {
+        self.blocks = blocks;
+        self
+    }
+
     /// Builds a compact JSON payload for instant 1D leaf peek popovers.
     #[must_use]
     pub fn peek_json(
@@ -559,7 +893,7 @@ impl Mark {
         if self.output == Output::Scalar && self.card.is_empty() && self.note.is_empty() {
             return None;
         }
-        if !self.fold.is_empty() && !is_amount {
+        if (!self.fold.is_empty() || !self.blocks.is_empty()) && !is_amount {
             return None;
         }
         if self.index.is_empty()
@@ -937,6 +1271,7 @@ pub fn figures_with_kinds(
         x: Axis::Real(RealAxis {
             kind: x_kind,
             name: scale.to_owned(),
+            domain: None,
             ticks: Vec::new(),
             is_signed: false,
         }),
@@ -1079,5 +1414,51 @@ mod tests {
         assert_eq!(root.folded().len(), 1);
         assert_eq!(root.fold_of("m"), Some(std::slice::from_ref(&leaf)));
         assert_eq!(root.fold_of("missing"), None);
+    }
+
+    #[test]
+    fn real_axis_continuous_domain_projects_places_and_adapts_ticks() {
+        let base_ms = 1_796_126_700_000.0; // 2026-12-01T12:05:00.000Z
+        let axis = RealAxis::time_ms("UTC", base_ms, base_ms + 4_000.0);
+        assert_eq!(axis.kind, AxisKind::Time);
+        assert!(axis.domain.is_some());
+        assert_eq!(axis.zero_pct(), None);
+
+        let projected_at = axis.project_place(Place::At(base_ms + 1_000.0));
+        assert_eq!(projected_at, Place::At(25.0));
+
+        let projected_span = axis.project_place(Place::Span(base_ms + 1_000.0, base_ms + 3_000.0));
+        assert_eq!(projected_span, Place::Span(25.0, 75.0));
+
+        // 4s span adapts to millisecond ticks.
+        let ticks = axis.resolved_ticks();
+        assert_eq!(ticks.len(), 5);
+        assert_eq!(ticks[0].1, "12:05:00.000");
+        assert_eq!(ticks[4].1, "12:05:04.000");
+
+        // Signed real domain derives zero_pct without explicit ticks.
+        let signed = RealAxis::continuous(AxisKind::Concept, "Delta", -25.0, 75.0);
+        assert!(signed.is_signed);
+        assert_eq!(signed.zero_pct(), Some(25.0));
+        let signed_ticks = signed.resolved_ticks();
+        assert_eq!(signed_ticks[1], (25.0, "0".to_owned()));
+    }
+
+    #[test]
+    fn text_block_skips_peek_popover_on_cell_mark_and_roundtrips_json() {
+        let prose = TextBlock::prose("b-1", "Summary", "Paragraph one.\n\nParagraph two.");
+        let code = TextBlock::code("b-2", "Payload", "{\n  \"ok\": true\n}").with_format("json");
+        let mark = Mark::at("m-doc", Place::Band(0), Place::Band(0))
+            .with_text("2 blocks")
+            .with_blocks(vec![prose, code]);
+
+        assert_eq!(mark.peek_json(false, None), None);
+        let Ok(json) = serde_json::to_string(&mark) else {
+            panic!("mark with blocks should serialize");
+        };
+        let Ok(back) = serde_json::from_str::<Mark>(&json) else {
+            panic!("mark with blocks should deserialize");
+        };
+        assert_eq!(back, mark);
     }
 }

@@ -69,6 +69,81 @@ pub fn format_nanos_utc(epoch_nanos: u64) -> String {
     )
 }
 
+/// Formats milliseconds since the Unix epoch as ISO 8601 UTC (`YYYY-MM-DDTHH:MM:SS[.mmm]Z`).
+#[must_use]
+pub fn format_epoch_ms_iso8601(epoch_ms: u64) -> String {
+    let secs = epoch_ms / 1_000;
+    let ms = epoch_ms % 1_000;
+    let base = format_iso8601_utc(secs);
+    if ms == 0 {
+        base
+    } else {
+        format!("{}.{:03}Z", base.trim_end_matches('Z'), ms)
+    }
+}
+
+/// Formats a UTC tick label for `epoch_ms` with precision adapted to the visible `span_ms`.
+#[must_use]
+pub fn format_epoch_ms_tick(epoch_ms: u64, span_ms: u64) -> String {
+    if span_ms < 10_000 {
+        let secs = epoch_ms / 1_000;
+        let ms = epoch_ms % 1_000;
+        let in_day = secs % SECS_PER_DAY;
+        let hour = in_day / 3_600;
+        let minute = (in_day % 3_600) / 60;
+        let second = in_day % 60;
+        return format!("{hour:02}:{minute:02}:{second:02}.{ms:03}");
+    }
+    let rounded_secs = epoch_ms.saturating_add(500) / 1_000;
+    let (year, month, day) = civil_from_days(rounded_secs / SECS_PER_DAY);
+    let in_day = rounded_secs % SECS_PER_DAY;
+    let hour = in_day / 3_600;
+    let minute = (in_day % 3_600) / 60;
+    let second = in_day % 60;
+
+    if span_ms < 300_000 || second != 0 {
+        format!("{hour:02}:{minute:02}:{second:02}")
+    } else if span_ms < SECS_PER_DAY * 1_000 {
+        format!("{hour:02}:{minute:02}")
+    } else if span_ms < SECS_PER_DAY * 1_000 * 30 {
+        format!("{month:02}-{day:02} {hour:02}:{minute:02}")
+    } else {
+        format!("{year:04}-{month:02}-{day:02}")
+    }
+}
+
+/// Formats a non-negative duration in milliseconds cleanly (`450 ms`, `12.4 s`, `4 min 15 s`, `1 h 12 min`).
+#[must_use]
+pub fn format_duration_ms(duration_ms: u64) -> String {
+    if duration_ms < 1_000 {
+        format!("{duration_ms} ms")
+    } else if duration_ms < 60_000 {
+        let secs = duration_ms / 1_000;
+        let tenths = (duration_ms % 1_000) / 100;
+        if tenths == 0 {
+            format!("{secs} s")
+        } else {
+            format!("{secs}.{tenths} s")
+        }
+    } else if duration_ms < 3_600_000 {
+        let mins = duration_ms / 60_000;
+        let rem_secs = (duration_ms % 60_000) / 1_000;
+        if rem_secs == 0 {
+            format!("{mins} min")
+        } else {
+            format!("{mins} min {rem_secs} s")
+        }
+    } else {
+        let hours = duration_ms / 3_600_000;
+        let rem_mins = (duration_ms % 3_600_000) / 60_000;
+        if rem_mins == 0 {
+            format!("{hours} h")
+        } else {
+            format!("{hours} h {rem_mins} min")
+        }
+    }
+}
+
 fn digits(text: &str) -> Option<u64> {
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -283,5 +358,26 @@ mod tests {
             .display_text(),
             "2026-01..2026-12"
         );
+    }
+
+    #[test]
+    fn epoch_ms_formatting_adapts_precision_to_span() {
+        let base_ms = 1_796_126_400_000_u64; // 2026-12-01T12:00:00Z
+        assert_eq!(
+            format_epoch_ms_iso8601(base_ms + 250),
+            "2026-12-01T12:00:00.250Z"
+        );
+        assert_eq!(format_epoch_ms_iso8601(base_ms), "2026-12-01T12:00:00Z");
+        assert_eq!(format_epoch_ms_tick(base_ms + 250, 5_000), "12:00:00.250");
+        assert_eq!(format_epoch_ms_tick(base_ms + 45_000, 120_000), "12:00:45");
+        assert_eq!(format_epoch_ms_tick(base_ms + 300_000, 600_000), "12:05");
+        assert_eq!(
+            format_epoch_ms_tick(base_ms, 3 * SECS_PER_DAY * 1_000),
+            "12-01 12:00"
+        );
+        assert_eq!(format_duration_ms(450), "450 ms");
+        assert_eq!(format_duration_ms(12_400), "12.4 s");
+        assert_eq!(format_duration_ms(255_000), "4 min 15 s");
+        assert_eq!(format_duration_ms(4_320_000), "1 h 12 min");
     }
 }

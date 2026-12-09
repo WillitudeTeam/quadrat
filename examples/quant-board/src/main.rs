@@ -5,9 +5,9 @@
 
 use dioxus::prelude::*;
 use quadrat_core::{
-    Axis, AxisKind, Band, BarScale, ChartModel, Line, Mark, Output, Place, Quantity,
-    RecordedInstant, Shape, SignedDirection, SpaceModel, Tone, chart_text, figures_with_kinds,
-    named, said,
+    Axis, AxisKind, AxisSlice, Band, BarScale, ChartModel, Line, Mark, Naming, Output, Place,
+    Quantity, RealAxis, RecordedInstant, Shape, SignedDirection, SpaceModel, TextBlock, Tone,
+    chart_text, figures_with_kinds, named, said,
 };
 use quadrat_mcp::{ViewShellConfig, render_view_page};
 use quadrat_ui::{
@@ -123,7 +123,20 @@ fn operations_space() -> SpaceModel {
                 .with_attention(true)
                 .with_index(vec![said("Node", "carry-asia")])
                 .with_card(vec![said("Sharpe", "0.72"), said("Status", "Review")])
-                .with_note(vec![said("Action", "Inspect slippage before ramp")]),
+                .with_note(vec![said("Action", "Inspect slippage before ramp")])
+                .with_blocks(vec![
+                    TextBlock::prose(
+                        "blk-carry-note",
+                        "Execution Review",
+                        "Tokyo morning auctions widened top-of-book spreads by 1.4 bps during the 12:02 UTC rebalance window. Passive limit placement captured queue priority without crossing the mid-quote.\n\nSecondary venue quote latency spiked briefly at 12:03:11 UTC; inventory caps held net exposure inside the -5.0% drawdown guard.",
+                    ),
+                    TextBlock::code(
+                        "blk-carry-spec",
+                        "Fill Snapshot",
+                        "{\n  \"node\": \"carry-asia\",\n  \"window_utc\": [\"12:01:55Z\", \"12:03:25Z\"],\n  \"fills\": [\n    { \"ts\": \"12:02:04.220Z\", \"qty\": 420, \"slip_bps\": 1.4 },\n    { \"ts\": \"12:02:38.910Z\", \"qty\": 310, \"slip_bps\": 1.9 },\n    { \"ts\": \"12:03:11.040Z\", \"qty\": 185, \"slip_bps\": 2.1 }\n  ],\n  \"net_slip_bps\": 1.8\n}",
+                    )
+                    .with_format("json"),
+                ]),
             Mark::at("m-eu-dec", Place::Band(3), Place::Band(2))
                 .with_output(Output::State)
                 .with_shape(Shape::Filled)
@@ -254,6 +267,213 @@ fn observation_space() -> SpaceModel {
     }
 }
 
+const TIMELINE_BASE_MS: f64 = 1_796_126_400_000.0; // 2026-12-01T12:00:00.000Z
+const TIMELINE_END_MS: f64 = TIMELINE_BASE_MS + 360_000.0; // +6 minutes
+
+fn stage_band(value: &str) -> Band {
+    Band {
+        id: format!("Stage:{value}"),
+        naming: Naming::Id,
+        label: Some("Stage".to_owned()),
+        value: Some(value.to_owned()),
+        ..Band::default()
+    }
+}
+
+fn timeline_spaces() -> Vec<SpaceModel> {
+    let base = TIMELINE_BASE_MS;
+    let spans = ChartModel {
+        id: "cycle-spans".to_owned(),
+        title: "Cycle Spans".to_owned(),
+        x: Axis::Real(RealAxis::time_ms("UTC", base, TIMELINE_END_MS)),
+        y: Axis::concept(vec![
+            stage_band("ingest"),
+            stage_band("rebalance"),
+            stage_band("settle"),
+        ])
+        .with_name("Stage"),
+        marks: vec![
+            Mark::at(
+                "sp-ingest",
+                Place::Span(base, base + 130_000.0),
+                Place::Band(0),
+            )
+            .with_output(Output::Meter)
+            .with_tone(Tone::Pass)
+            .with_text("2m 10s"),
+            Mark::at(
+                "sp-rebalance",
+                Place::Span(base + 105_000.0, base + 255_000.0),
+                Place::Band(1),
+            )
+            .with_output(Output::Meter)
+            .with_tone(Tone::Accent)
+            .with_text("2m 30s"),
+            Mark::at(
+                "sp-settle",
+                Place::Span(base + 240_000.0, base + 350_000.0),
+                Place::Band(2),
+            )
+            .with_output(Output::Meter)
+            .with_tone(Tone::Warn)
+            .with_text("1m 50s"),
+        ],
+    };
+
+    let events = ChartModel {
+        id: "cycle-events".to_owned(),
+        title: "Tick Events".to_owned(),
+        x: Axis::Real(RealAxis::time_ms("UTC", base, TIMELINE_END_MS)),
+        y: Axis::concept(vec![
+            named("Stream", "quote"),
+            named("Stream", "fill"),
+            named("Stream", "guard"),
+        ])
+        .with_name("Stream"),
+        marks: vec![
+            Mark::at("ev-q1", Place::At(base + 42_150.0), Place::Band(0))
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Dim)
+                .with_amount("12:00:42.150"),
+            Mark::at("ev-f1", Place::At(base + 124_220.0), Place::Band(1))
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Accent)
+                .with_amount("12:02:04.220"),
+            Mark::at("ev-f2", Place::At(base + 158_910.0), Place::Band(1))
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Accent)
+                .with_amount("12:02:38.910"),
+            Mark::at("ev-g1", Place::At(base + 191_040.0), Place::Band(2))
+                .with_shape(Shape::Ring)
+                .with_tone(Tone::Warn)
+                .with_amount("12:03:11.040"),
+            Mark::at("ev-q2", Place::At(base + 318_600.0), Place::Band(0))
+                .with_shape(Shape::Filled)
+                .with_tone(Tone::Pass)
+                .with_amount("12:05:18.600"),
+        ],
+    };
+
+    let stage_summary = ChartModel {
+        id: "stage-summary".to_owned(),
+        title: "Stage Metrics".to_owned(),
+        x: Axis::concept(vec![named("Metric", "Peak"), named("Metric", "Status")])
+            .with_name("Metric"),
+        y: Axis::concept(vec![
+            stage_band("ingest"),
+            stage_band("rebalance"),
+            stage_band("settle"),
+        ])
+        .with_name("Stage"),
+        marks: vec![
+            Mark::at("sm-in-p", Place::Band(0), Place::Band(0))
+                .with_output(Output::Scalar)
+                .with_text("14.2k/s"),
+            Mark::at("sm-in-s", Place::Band(1), Place::Band(0))
+                .with_output(Output::Badge)
+                .with_tone(Tone::Pass)
+                .with_text("Closed"),
+            Mark::at("sm-rb-p", Place::Band(0), Place::Band(1))
+                .with_output(Output::Scalar)
+                .with_tone(Tone::Accent)
+                .with_text("915 fills"),
+            Mark::at("sm-rb-s", Place::Band(1), Place::Band(1))
+                .with_output(Output::Badge)
+                .with_tone(Tone::Warn)
+                .with_text("Review"),
+            Mark::at("sm-st-p", Place::Band(0), Place::Band(2))
+                .with_output(Output::Scalar)
+                .with_text("0 fails"),
+            Mark::at("sm-st-s", Place::Band(1), Place::Band(2))
+                .with_output(Output::Badge)
+                .with_tone(Tone::Pass)
+                .with_text("Settled"),
+        ],
+    };
+
+    vec![
+        SpaceModel {
+            id: "cycle-timeline".to_owned(),
+            of: Vec::new(),
+            is_kept_whole: true,
+            charts: vec![spans],
+        },
+        SpaceModel {
+            id: "cycle-events".to_owned(),
+            of: Vec::new(),
+            is_kept_whole: false,
+            charts: vec![events],
+        },
+        SpaceModel {
+            id: "cycle-stage-metrics".to_owned(),
+            of: Vec::new(),
+            is_kept_whole: false,
+            charts: vec![stage_summary],
+        },
+    ]
+}
+
+/// Renders an interactive multi-cadence continuous UTC timeline view with an active window slice
+/// (`12:01:55..12:03:25`) narrowing aligned millisecond `At` events and linked discrete stages.
+#[must_use]
+pub fn render_timeline_window_page() -> String {
+    let spaces = timeline_spaces();
+    let window = AxisSlice::window(
+        AxisKind::Time,
+        "UTC",
+        TIMELINE_BASE_MS + 115_000.0,
+        TIMELINE_BASE_MS + 205_000.0,
+    );
+    let body = dioxus_ssr::render_element(rsx! {
+        div { class: "w-page",
+            Spaces {
+                title: Some("continuous-timeline".to_owned()),
+                spaces,
+                initial_slices: vec![window],
+            }
+        }
+    });
+    let css = [
+        quadrat_rules_css_for(ThemePreset::Default, false).as_str(),
+        PAGE_CSS,
+        ZOOM_LINES_CSS,
+    ]
+    .join("\n");
+    format!(
+        "<!doctype html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n<meta charset=\"utf-8\">\n<title>Continuous Timeline Window Slicing</title>\n<style>{css}</style>\n</head>\n<body>\n{body}\n<script>{ZOOM_LINES_JS}</script>\n</body>\n</html>\n"
+    )
+}
+
+/// Renders the unfolded multiline prose & monospace structured JSON detail view on `carry-asia`.
+#[must_use]
+pub fn render_unfold_prose_code_page() -> String {
+    let spaces = vec![operations_space(), pnl_bars_space(), observation_space()];
+    let body = dioxus_ssr::render_element(rsx! {
+        div { class: "w-page",
+            Spaces {
+                title: Some("quant-board".to_owned()),
+                spaces,
+                open: vec![
+                    "+2026".to_owned(),
+                    "+2026/Q4".to_owned(),
+                    "+asia".to_owned(),
+                    "+asia/tyo".to_owned(),
+                    "+m-carry-dec".to_owned(),
+                ],
+            }
+        }
+    });
+    let css = [
+        quadrat_rules_css_for(ThemePreset::Default, false).as_str(),
+        PAGE_CSS,
+        ZOOM_LINES_CSS,
+    ]
+    .join("\n");
+    format!(
+        "<!doctype html>\n<html lang=\"en\" data-theme=\"dark\">\n<head>\n<meta charset=\"utf-8\">\n<title>Unfolded Multiline Prose &amp; Monospace Code</title>\n<style>{css}</style>\n</head>\n<body>\n{body}\n<script>{ZOOM_LINES_JS}</script>\n</body>\n</html>\n"
+    )
+}
+
 /// Renders the full standalone HTML page, MCP view shell HTML, and text outline.
 #[must_use]
 pub fn render_board() -> (String, String, String) {
@@ -351,6 +571,25 @@ mod tests {
         assert!(page_html.contains("+$25,400 USD"));
         assert!(page_html.contains("2026-12-01T12:05:10Z"));
         assert!(!page_html.contains("text-transform"));
+
+        let prose_code_html = render_unfold_prose_code_page();
+        assert!(prose_code_html.contains("class=\"w-chart w-text-block\""));
+        assert!(prose_code_html.contains("data-text-kind=\"prose\""));
+        assert!(prose_code_html.contains("data-text-kind=\"code\""));
+        assert!(prose_code_html.contains("Execution Review"));
+        assert!(prose_code_html.contains("Fill Snapshot"));
+        assert!(!prose_code_html.contains("Node = carry-asia, Month = Dec, Node = carry-asia"));
+
+        let timeline_html = render_timeline_window_page();
+        assert!(timeline_html.contains("data-continuous=\"true\""));
+        assert!(timeline_html.contains("class=\"w-chart-window-band\""));
+        assert!(timeline_html.contains("data-sliced=\"window\""));
+        assert!(timeline_html.contains("data-press=\"ev-f1\""));
+        assert!(timeline_html.contains("data-press=\"ev-g1\""));
+        assert!(!timeline_html.contains("data-press=\"ev-q1\""));
+        assert!(!timeline_html.contains("data-press=\"ev-q2\""));
+        assert!(timeline_html.contains("915 fills"));
+        assert!(!timeline_html.contains("0 fails"));
 
         assert!(mcp_html.contains("validateHostHandshake"));
         assert!(mcp_html.contains("quant_board_page"));
